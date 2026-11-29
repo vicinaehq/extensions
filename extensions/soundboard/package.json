@@ -1,0 +1,182 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "soundboard",
+  "title": "Soundboard",
+  "description": "Play sound effects and meme clips from your own folders with global hotkeys, optionally into a virtual microphone for voice chat",
+  "icon": "icon.png",
+  "author": "Shanki200801",
+  "license": "MIT",
+  "platforms": [
+    "Linux"
+  ],
+  "categories": [
+    "Media",
+    "Fun"
+  ],
+  "preferences": [
+    {
+      "name": "folders",
+      "type": "textfield",
+      "title": "Sound Folders",
+      "description": "Comma-separated folders scanned for .mp3, .wav, .ogg, .flac and .opus files. ~ is expanded. Subfolders become sections.",
+      "required": false,
+      "default": "~/Sounds",
+      "placeholder": "~/Sounds, ~/Music/memes"
+    },
+    {
+      "name": "volume",
+      "type": "textfield",
+      "title": "Volume",
+      "description": "Playback volume in percent (1-150).",
+      "required": false,
+      "default": "80"
+    },
+    {
+      "name": "exclusive",
+      "type": "checkbox",
+      "title": "Playback",
+      "label": "Stop the current sound when a new one starts",
+      "description": "When off, sounds overlap.",
+      "required": false,
+      "default": false
+    },
+    {
+      "name": "mic",
+      "type": "checkbox",
+      "title": "Virtual Microphone",
+      "label": "Also play sounds into a \"Soundboard Mic\" input",
+      "description": "Creates a PipeWire/PulseAudio virtual microphone that carries your real mic plus soundboard audio. Select \"Soundboard Mic\" as the input in Discord, Meet or games. Needs pactl.",
+      "required": false,
+      "default": false
+    },
+    {
+      "name": "micVolume",
+      "type": "textfield",
+      "title": "Mic Volume",
+      "description": "Level of sounds sent into the virtual microphone, in percent (1-100). Below 100 leaves room for your voice so loud clips don't distort.",
+      "required": false,
+      "default": "70"
+    },
+    {
+      "name": "recentCount",
+      "type": "textfield",
+      "title": "Recent Sounds",
+      "description": "How many recently played sounds to show at the top (0 to turn off, max 50). MyInstants clips you play are kept here until they drop off.",
+      "required": false,
+      "default": "10"
+    }
+  ],
+  "commands": [
+    {
+      "name": "soundboard",
+      "title": "Soundboard",
+      "description": "Browse and play your sounds, assign quick slots and global hotkeys",
+      "mode": "view",
+      "keywords": [
+        "sound",
+        "meme",
+        "sfx",
+        "audio",
+        "board"
+      ]
+    },
+    {
+      "name": "play-sound",
+      "title": "Play Sound",
+      "description": "Play a sound by name or id; used by global hotkeys",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "sound",
+          "type": "text",
+          "placeholder": "Sound name",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "stop-sounds",
+      "title": "Stop Sounds",
+      "description": "Stop every sound the soundboard is playing",
+      "mode": "no-view",
+      "keywords": [
+        "mute",
+        "silence"
+      ]
+    },
+    {
+      "name": "browse-myinstants",
+      "title": "Browse MyInstants",
+      "description": "Search meme sounds on myinstants.com, play them and save them to your sound folder",
+      "mode": "view",
+      "keywords": [
+        "meme",
+        "instants",
+        "download"
+      ],
+      "preferences": [
+        {
+          "name": "region",
+          "type": "dropdown",
+          "title": "Region",
+          "description": "Which popular list to show when the search is empty.",
+          "required": false,
+          "default": "us",
+          "data": [
+            {
+              "title": "United States",
+              "value": "us"
+            },
+            {
+              "title": "India",
+              "value": "in"
+            },
+            {
+              "title": "United Kingdom",
+              "value": "gb"
+            },
+            {
+              "title": "Brazil",
+              "value": "br"
+            },
+            {
+              "title": "Germany",
+              "value": "de"
+            },
+            {
+              "title": "France",
+              "value": "fr"
+            },
+            {
+              "title": "Spain",
+              "value": "es"
+            },
+            {
+              "title": "Mexico",
+              "value": "mx"
+            },
+            {
+              "title": "Philippines",
+              "value": "ph"
+            },
+            {
+              "title": "Indonesia",
+              "value": "id"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint"
+  },
+  "dependencies": {
+    "@vicinae/api": "0.30.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0"
+  }
+}
