@@ -109,8 +109,8 @@ function buildScreenTelemetryMarkdown(ctx: ScreenContext): string {
 	return lines.join("\n\n");
 }
 
-function buildDaemonHealthMarkdown(status: DaemonStatus | null): string {
-	if (!status) return "_Loading daemon diagnostics..._";
+function buildDaemonHealthMarkdown(status: DaemonStatus | null, errorMsg?: string | null): string {
+	if (!status) return errorMsg ? `> **Error:** ${errorMsg}` : "_Loading daemon diagnostics..._";
 	const coverage =
 		status.stats.chunk_count > 0
 			? Math.round((status.stats.embedded_chunks_count / status.stats.chunk_count) * 100)
@@ -309,21 +309,11 @@ export function ObservabilityView(props: ObservabilityViewProps) {
 							key={turn.id}
 							id={`trace-${turn.id}`}
 							title={turn.query}
-							subtitle={turn.trace ? `${turn.trace.provider} · ${turn.trace.model}` : turn.phase}
 							icon={{ source: Icon.Gauge, tintColor: Color.Purple }}
 							accessories={[
 								...(turn.trace?.totalMs !== undefined
 									? [{ text: `${turn.trace.totalMs} ms` }]
 									: []),
-								{
-									tag: {
-										value: turn.trace?.routeMode ?? turn.routeMode ?? turn.phase,
-										color:
-											turn.trace?.maxSensitivity === "private_local"
-												? Color.Orange
-												: Color.Blue,
-									},
-								},
 							]}
 							detail={<List.Item.Detail markdown={buildTurnTraceMarkdown(turn, idx)} />}
 							actions={sharedActions}
@@ -337,7 +327,6 @@ export function ObservabilityView(props: ObservabilityViewProps) {
 					<List.Item
 						id="obs-screen"
 						title={screenCtx.window?.className ?? "Active Window"}
-						subtitle={screenCtx.blocked ? "Blocked" : `${screenCtx.ocrText?.length ?? 0} OCR chars`}
 						icon={{ source: Icon.Desktop, tintColor: Color.Blue }}
 						accessories={[
 							{
@@ -356,12 +345,7 @@ export function ObservabilityView(props: ObservabilityViewProps) {
 			<List.Section title="System & Index Health">
 				<List.Item
 					id="obs-daemon"
-					title="omafind Daemon & Vector Index"
-					subtitle={
-						status
-							? `${status.stats.document_count} docs · ${status.stats.message_count} msgs`
-							: errorMsg ?? "Loading..."
-					}
+					title="omafind Daemon & Index"
 					icon={{
 						source: Icon.BarChart,
 						tintColor: status?.daemonRunning ? Color.Green : Color.Red,
@@ -374,7 +358,7 @@ export function ObservabilityView(props: ObservabilityViewProps) {
 							},
 						},
 					]}
-					detail={<List.Item.Detail markdown={buildDaemonHealthMarkdown(status)} />}
+					detail={<List.Item.Detail markdown={buildDaemonHealthMarkdown(status, errorMsg)} />}
 					actions={sharedActions}
 				/>
 			</List.Section>
@@ -386,20 +370,8 @@ export function ObservabilityView(props: ObservabilityViewProps) {
 							key={`obs-doc-${doc.path}`}
 							id={`obs-doc-${doc.path}`}
 							title={doc.title}
-							subtitle={`${doc.source_type} · L${doc.start_line}–${doc.end_line}`}
 							icon={{ source: Icon.BlankDocument, tintColor: Color.Blue }}
-							accessories={[
-								{ text: `score ${doc.score.toFixed(3)}` },
-								{
-									tag: {
-										value: doc.sensitivity,
-										color:
-											doc.sensitivity === "private_local"
-												? Color.Orange
-												: Color.SecondaryText,
-									},
-								},
-							]}
+							accessories={[{ text: doc.score.toFixed(3) }]}
 							detail={
 								<List.Item.Detail
 									markdown={`### ${doc.title}\n- **Path:** \`${doc.path}\`\n- **Lines:** ${doc.start_line}–${doc.end_line} · **Score:** \`${doc.score.toFixed(4)}\`\n- **Sensitivity:** \`${doc.sensitivity}\` · **Type:** \`${doc.source_type}\`\n\n---\n\n${doc.snippet}`}
@@ -419,20 +391,8 @@ export function ObservabilityView(props: ObservabilityViewProps) {
 							key={`obs-msg-${msg.id}`}
 							id={`obs-msg-${msg.id}`}
 							title={msg.subject || msg.chat_or_folder}
-							subtitle={`${msg.connector}:${msg.chat_or_folder}`}
 							icon={{ source: Icon.Envelope, tintColor: Color.Green }}
-							accessories={[
-								{ text: `score ${msg.score.toFixed(3)}` },
-								{
-									tag: {
-										value: msg.sensitivity,
-										color:
-											msg.sensitivity === "private_local"
-												? Color.Orange
-												: Color.SecondaryText,
-									},
-								},
-							]}
+							accessories={[{ text: msg.score.toFixed(3) }]}
 							detail={
 								<List.Item.Detail
 									markdown={`### ${msg.subject || "(No Subject)"}\n- **Message ID:** \`${msg.id}\`\n- **Thread ID:** \`${msg.thread_id}\`\n- **Connector:** \`${msg.connector}:${msg.chat_or_folder}\` · **Score:** \`${msg.score.toFixed(4)}\`\n- **Sensitivity:** \`${msg.sensitivity}\`\n\n---\n\n${msg.snippet}`}
@@ -446,10 +406,9 @@ export function ObservabilityView(props: ObservabilityViewProps) {
 							key={`obs-web-${res.url}`}
 							id={`obs-web-${idx}`}
 							title={res.title}
-							subtitle={res.url}
 							icon={{ source: Icon.Globe01, tintColor: Color.Purple }}
 							accessories={[
-								...(res.score !== undefined ? [{ text: `score ${res.score.toFixed(3)}` }] : []),
+								...(res.score !== undefined ? [{ text: res.score.toFixed(3) }] : []),
 							]}
 							detail={
 								<List.Item.Detail
@@ -469,7 +428,6 @@ export function ObservabilityView(props: ObservabilityViewProps) {
 							key={`obs-draft-${draft.draft_id}`}
 							id={`obs-draft-${draft.draft_id}`}
 							title={draft.subject || "(No Subject)"}
-							subtitle={draft.draft_id}
 							icon={{ source: Icon.Envelope, tintColor: Color.Orange }}
 							accessories={[
 								{ tag: { value: draft.status, color: Color.Orange } },

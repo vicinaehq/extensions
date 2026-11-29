@@ -1,22 +1,7 @@
-import {
-	Action,
-	ActionPanel,
-	Color,
-	Icon,
-	type LaunchProps,
-	List,
-	Toast,
-	showToast,
-} from "@vicinae/api";
-import { homedir } from "node:os";
+import { Action, ActionPanel, Color, Icon, type LaunchProps, List, Toast, showToast } from "@vicinae/api";
 import { useEffect, useRef, useState } from "react";
 import { prefersLocalOnly, warmOllamaModel } from "./api";
-import {
-	ConversationDetailView,
-	EditDraftForm,
-	HistoryThreadItem,
-	formatRelativeTime,
-} from "./components";
+import { ConversationDetailView, EditDraftForm, HistoryThreadItem } from "./components";
 import {
 	type DraftRecord,
 	type UnifiedQueryResponse,
@@ -25,11 +10,6 @@ import {
 } from "./daemon";
 import { AdvancedMenu, handoffQuery } from "./observability";
 import { useChatController } from "./use-chat";
-
-function shortenHome(fullPath: string): string {
-	const home = homedir();
-	return fullPath.startsWith(home) ? `~${fullPath.slice(home.length)}` : fullPath;
-}
 
 function buildMailtoHref(draft: DraftRecord): string {
 	const params = new URLSearchParams();
@@ -135,22 +115,6 @@ export default function AskWebCommand(props: LaunchProps) {
 		});
 	};
 
-	const hasItemsBelow =
-		drafts.length > 0 || docs.length > 0 || messages.length > 0 || filteredHistory.length > 0;
-
-	const submitTitle = trimmed ? "Ask AI" : "Ask a question or search below...";
-
-	const contextNames: string[] = [
-		...docs.slice(0, 3).map((d) => d.title),
-		...messages.slice(0, 2).map((m) => m.subject || m.sender),
-	].filter(Boolean);
-
-	const submitPreview = trimmed
-		? contextNames.length > 0
-			? `### Ask AI\n\nWill include matching context: ${contextNames.map((n) => `**${n}**`).join(", ")}.`
-			: `### Ask AI\n\nPress \`Enter\` to answer **${trimmed}**.`
-		: "### omafind\n\nType a question above, or choose a draft, file, message, or past chat below.";
-
 	const advancedObsProps = {
 		unified,
 		docs,
@@ -166,17 +130,17 @@ export default function AskWebCommand(props: LaunchProps) {
 	return (
 		<List
 			filtering={false}
-			isShowingDetail={hasItemsBelow}
+			isShowingDetail={false}
 			navigationTitle="omafind"
 			searchText={directQuery}
 			onSearchTextChange={setDirectQuery}
-			searchBarPlaceholder="Ask anything or search files, emails & chats..."
+			searchBarPlaceholder="Ask anything, draft an email, or search chats..."
 		>
 			<List.Item
 				id="submit-initial"
-				title={submitTitle}
+				title={trimmed ? "Ask AI" : "Ask a question above..."}
+				subtitle={trimmed ? "Press Enter to answer" : "Searches web, files, and emails when needed"}
 				icon={{ source: Icon.Stars, tintColor: Color.Purple }}
-				detail={hasItemsBelow ? <List.Item.Detail markdown={submitPreview} /> : undefined}
 				actions={
 					<ActionPanel>
 						<Action
@@ -225,12 +189,7 @@ export default function AskWebCommand(props: LaunchProps) {
 							accessories={
 								d.status === "awaiting_ui"
 									? [{ tag: { value: "Confirm Send", color: Color.Orange } }]
-									: []
-							}
-							detail={
-								<List.Item.Detail
-									markdown={`### ${d.subject}\n**To:** ${d.to.join(", ")}${d.cc.length > 0 ? `  \n**Cc:** ${d.cc.join(", ")}` : ""}\n\n---\n\n${d.body}`}
-								/>
+									: [{ text: "Draft" }]
 							}
 							actions={
 								<ActionPanel>
@@ -278,121 +237,13 @@ export default function AskWebCommand(props: LaunchProps) {
 				</List.Section>
 			)}
 
-			{docs.length > 0 && (
-				<List.Section title="Documents & Notes">
-					{docs.slice(0, 5).map((doc) => {
-						const shortPath = shortenHome(doc.path);
-						return (
-							<List.Item
-								key={doc.path}
-								id={`doc:${doc.path}`}
-								title={doc.title}
-								subtitle={shortPath}
-								icon={{
-									source: doc.source_type === "pdf" ? Icon.Book : Icon.Text,
-									tintColor: Color.Blue,
-								}}
-								detail={
-									<List.Item.Detail
-										markdown={`### ${doc.title}\n\`${shortPath}\`\n\n---\n\n${doc.snippet}`}
-									/>
-								}
-								actions={
-									<ActionPanel>
-										<Action.Open title="Open File" target={doc.path} />
-										<Action
-											title="Ask AI About File"
-											icon={Icon.Stars}
-											shortcut={{ modifiers: ["ctrl"], key: "return" }}
-											onAction={() => {
-												const q = trimmed || `Summarize ${doc.title}`;
-												setDirectQuery("");
-												void runTurn(q, "new", {
-													useWeb: false,
-													localDocs: [doc],
-													ollama: unified?.ollama,
-												});
-											}}
-										/>
-										<Action.CopyToClipboard title="Copy Path" content={doc.path} />
-										<AdvancedMenu
-											observabilityProps={{ ...advancedObsProps, docs: [doc] }}
-											showAppLauncher
-											onAskHandoff={() =>
-												void handoffQuery(trimmed || `Analyze ${shortPath}`, {
-													docs: [doc],
-												})
-											}
-										/>
-									</ActionPanel>
-								}
-							/>
-						);
-					})}
-				</List.Section>
-			)}
-
-			{messages.length > 0 && (
-				<List.Section title="Emails & WhatsApp">
-					{messages.slice(0, 5).map((msg) => (
-						<List.Item
-							key={msg.id}
-							id={`msg:${msg.id}`}
-							title={msg.subject || msg.chat_or_folder}
-							subtitle={msg.sender}
-							icon={{
-								source: msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope,
-								tintColor: Color.Green,
-							}}
-							accessories={
-								msg.sent_at
-									? [{ text: formatRelativeTime(msg.sent_at * 1000) }]
-									: []
-							}
-							detail={
-								<List.Item.Detail
-									markdown={`### ${msg.subject || msg.chat_or_folder}\n**From:** ${msg.sender}\n\n---\n\n${msg.snippet}`}
-								/>
-							}
-							actions={
-								<ActionPanel>
-									<Action
-										title="Ask AI About Message"
-										icon={Icon.Stars}
-										onAction={() => {
-											const q = trimmed || `Summarize this message from ${msg.sender}`;
-											setDirectQuery("");
-											void runTurn(q, "new", {
-												useWeb: false,
-												localMessages: [msg],
-												ollama: unified?.ollama,
-											});
-										}}
-									/>
-									<Action.CopyToClipboard title="Copy Snippet" content={msg.snippet} />
-									<AdvancedMenu
-										observabilityProps={{ ...advancedObsProps, messages: [msg] }}
-										showAppLauncher
-										onAskHandoff={() =>
-											void handoffQuery(
-												trimmed || `Inspect message "${msg.subject}"`,
-												{ messages: [msg] },
-											)
-										}
-									/>
-								</ActionPanel>
-							}
-						/>
-					))}
-				</List.Section>
-			)}
-
 			{filteredHistory.length > 0 && (
 				<List.Section title="Recent Chats">
 					{filteredHistory.map((item) => (
 						<HistoryThreadItem
 							key={item.id}
 							thread={item}
+							showDetail={false}
 							onResume={() => openThread(item)}
 							onDelete={removeThread}
 							onClearAll={clearAllThreads}

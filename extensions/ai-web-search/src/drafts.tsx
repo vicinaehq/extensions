@@ -108,19 +108,15 @@ export default function ReviewDraftsCommand() {
 						key={draft.draft_id}
 						id={draft.draft_id}
 						title={draft.subject || "(No Subject)"}
-						subtitle={`To: ${draft.to.join(", ")}`}
 						icon={{
 							source: awaiting ? Icon.Envelope : Icon.BlankDocument,
 							tintColor: awaiting ? Color.Orange : Color.Blue,
 						}}
-						accessories={[
+						accessories={
 							awaiting
-								? { tag: { value: "Confirm Send", color: Color.Orange } }
-								: { tag: { value: "Draft", color: Color.SecondaryText } },
-							...(draft.attachments.length > 0
-								? [{ text: `${draft.attachments.length} file(s)` }]
-								: []),
-						]}
+								? [{ tag: { value: "Confirm", color: Color.Orange } }]
+								: []
+						}
 						detail={<List.Item.Detail markdown={buildDraftDetailMarkdown(entry)} />}
 						actions={
 							<ActionPanel>

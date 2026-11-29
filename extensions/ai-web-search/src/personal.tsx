@@ -206,7 +206,6 @@ export default function SearchPersonalContextCommand(props: LaunchProps) {
 								key={hit.path}
 								id={`doc:${hit.path}`}
 								title={hit.title}
-								subtitle={shortPath}
 								icon={{
 									source: sourceIcon(hit.source_type),
 									tintColor: Color.Blue,
@@ -242,12 +241,10 @@ export default function SearchPersonalContextCommand(props: LaunchProps) {
 							key={msg.id}
 							id={`msg:${msg.id}`}
 							title={msg.subject || msg.chat_or_folder || "(Message)"}
-							subtitle={msg.sender}
 							icon={{
 								source: msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope,
 								tintColor: Color.Green,
 							}}
-							accessories={[{ text: formatSentTime(msg.sent_at) }]}
 							detail={<List.Item.Detail markdown={buildMsgDetailMarkdown(msg)} />}
 							actions={
 								<ActionPanel>
