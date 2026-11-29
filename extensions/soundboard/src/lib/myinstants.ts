@@ -2,7 +2,7 @@ import { Toast, environment, showToast } from "@vicinae/api";
 import { access, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { errorMessage } from "./exec";
-import { soundFolders } from "./sounds";
+import { myInstantsDir } from "./sounds";
 
 export const BASE = "https://www.myinstants.com";
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -95,7 +95,7 @@ export async function cachedCopy(i: Pick<Instant, "mp3">): Promise<string> {
 
 /** Save a clip into the first sound folder. Returns the path and whether it already existed. */
 export async function saveToSoundboard(i: Instant): Promise<{ dest: string; existed: boolean }> {
-  const dir = join(soundFolders()[0], "MyInstants");
+  const dir = myInstantsDir();
   await mkdir(dir, { recursive: true });
   const dest = join(dir, `${safeFileName(i.name)}.mp3`);
   if (await exists(dest)) return { dest, existed: true };

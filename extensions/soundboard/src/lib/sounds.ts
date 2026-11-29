@@ -2,7 +2,7 @@ import { getPreferenceValues } from "@vicinae/api";
 import { createHash } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, extname, join, relative, resolve } from "node:path";
+import { basename, extname, join, relative, resolve, sep } from "node:path";
 
 export type Prefs = {
   folders?: string;
@@ -35,6 +35,9 @@ export function soundFolders(p: Prefs = prefs()): string[] {
     .map(expandHome);
   return [...new Set(list)];
 }
+
+/** Where clips saved from MyInstants go (first sound folder). They're listed before other folders. */
+export const myInstantsDir = (p: Prefs = prefs()) => join(soundFolders(p)[0], "MyInstants");
 
 export const soundId = (path: string) => createHash("sha1").update(path).digest("hex").slice(0, 12);
 
@@ -74,8 +77,14 @@ export async function scanSounds(folders = soundFolders()): Promise<Sound[]> {
   }
 
   for (const f of folders) await walk(f, f, 0);
+  // Downloaded MyInstants clips first, then everything else by folder and name.
+  const dl = myInstantsDir();
+  const rank = (s: Sound) => (s.path.startsWith(dl + sep) ? 0 : 1);
   return sounds.sort(
-    (a, b) => a.section.localeCompare(b.section) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+    (a, b) =>
+      rank(a) - rank(b) ||
+      a.section.localeCompare(b.section) ||
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
   );
 }
 
