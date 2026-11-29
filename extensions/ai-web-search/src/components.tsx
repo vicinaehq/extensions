@@ -372,36 +372,37 @@ export function PromptInputView(props: {
 			onSearchTextChange={setText}
 			searchBarPlaceholder={props.placeholder}
 		>
-			<List.Item
-				id="submit-prompt"
-				title={
-					trimmed
-						? props.title === "Follow-up"
-							? "Send Follow-up"
-							: "Ask AI"
-						: props.placeholder
-				}
-				icon={{ source: Icon.Stars, tintColor: Color.Purple }}
-				actions={
-					<ActionPanel>
-						<Action
-							title="Ask with Web Search"
-							icon={Icon.ArrowRight}
-							onAction={() => submit(true)}
-						/>
-						<Action
-							title="Ask Using Existing Context Only"
-							icon={Icon.SpeechBubble}
-							shortcut={{ modifiers: ["ctrl"], key: "return" }}
-							onAction={() => submit(false)}
-						/>
-						<Action
-							title="Preferences"
-							onAction={openExtensionPreferences}
-						/>
-					</ActionPanel>
-				}
-			/>
+			{trimmed ? (
+				<List.Item
+					id="submit-prompt"
+					title={props.title === "Follow-up" ? "Send Follow-up" : "Ask AI"}
+					icon={{ source: Icon.Stars, tintColor: Color.Purple }}
+					actions={
+						<ActionPanel>
+							<Action
+								title="Ask with Web Search"
+								icon={Icon.ArrowRight}
+								onAction={() => submit(true)}
+							/>
+							<Action
+								title="Ask Using Existing Context Only"
+								icon={Icon.SpeechBubble}
+								shortcut={{ modifiers: ["ctrl"], key: "return" }}
+								onAction={() => submit(false)}
+							/>
+							<Action
+								title="Preferences"
+								onAction={openExtensionPreferences}
+							/>
+						</ActionPanel>
+					}
+				/>
+			) : !props.priorTurns || props.priorTurns.length === 0 ? (
+				<List.EmptyView
+					title={props.placeholder}
+					icon={{ source: Icon.Stars, tintColor: Color.Purple }}
+				/>
+			) : null}
 			{props.priorTurns && props.priorTurns.length > 0 && (
 				<List.Section title="Context">
 					{props.priorTurns.slice(0, 3).map((turn) => (

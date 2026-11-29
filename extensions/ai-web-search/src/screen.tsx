@@ -152,42 +152,40 @@ export default function AskScreenCommand(props: Partial<LaunchProps>) {
 			onSearchTextChange={setQuery}
 			searchBarPlaceholder={windowLabel}
 		>
-			<List.Item
-				id="ask-screen-custom"
-				title={trimmed ? "Ask About Screen" : "Summarize What's on Screen"}
-				icon={{ source: Icon.Stars, tintColor: Color.Purple }}
-				detail={<List.Item.Detail markdown={previewMd} />}
-				actions={
-					<ActionPanel>
-						<Action
-							title="Ask Screen"
-							icon={Icon.ArrowRight}
-							onAction={() =>
-								submitPrompt(trimmed || QUICK_SCREEN_PROMPTS[0].query, false)
-							}
-						/>
-						<Action
-							title="Ask Screen + Web Search"
-							icon={Icon.Globe01}
-							shortcut={{ modifiers: ["ctrl"], key: "return" }}
-							onAction={() =>
-								submitPrompt(trimmed || QUICK_SCREEN_PROMPTS[0].query, true)
-							}
-						/>
-						<AdvancedMenu
-							observabilityProps={{
-								title: "Observability · Ask Screen",
-								screenContext,
-							}}
-							onAskHandoff={() =>
-								void handoffQuery(trimmed || QUICK_SCREEN_PROMPTS[0].query, {
-									screenContext: screenContext ?? undefined,
-								})
-							}
-						/>
-					</ActionPanel>
-				}
-			/>
+			{trimmed ? (
+				<List.Item
+					id="ask-screen-custom"
+					title="Ask About Screen"
+					icon={{ source: Icon.Stars, tintColor: Color.Purple }}
+					detail={<List.Item.Detail markdown={previewMd} />}
+					actions={
+						<ActionPanel>
+							<Action
+								title="Ask Screen"
+								icon={Icon.ArrowRight}
+								onAction={() => submitPrompt(trimmed, false)}
+							/>
+							<Action
+								title="Ask Screen + Web Search"
+								icon={Icon.Globe01}
+								shortcut={{ modifiers: ["ctrl"], key: "return" }}
+								onAction={() => submitPrompt(trimmed, true)}
+							/>
+							<AdvancedMenu
+								observabilityProps={{
+									title: "Observability · Ask Screen",
+									screenContext,
+								}}
+								onAskHandoff={() =>
+									void handoffQuery(trimmed, {
+										screenContext: screenContext ?? undefined,
+									})
+								}
+							/>
+						</ActionPanel>
+					}
+				/>
+			) : null}
 
 			<List.Section title="Quick Actions">
 				{QUICK_SCREEN_PROMPTS.map((preset) => (

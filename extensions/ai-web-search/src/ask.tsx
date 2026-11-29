@@ -151,46 +151,43 @@ export default function AskWebCommand(props: LaunchProps) {
 			onSearchTextChange={setDirectQuery}
 			searchBarPlaceholder="Ask AI or navigate..."
 		>
-			<List.Item
-				id="submit-initial"
-				title="Ask AI"
-				subtitle={trimmed ? "Press Enter to answer" : undefined}
-				icon={{ source: Icon.Stars, tintColor: Color.Purple }}
-				actions={
-					<ActionPanel>
-						<Action
-							title="Ask AI"
-							icon={Icon.ArrowRight}
-							onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
-						/>
-						<Action
-							title={prefersLocalOnly(trimmed) ? "Include Web Results" : "Use Local Context Only"}
-							icon={prefersLocalOnly(trimmed) ? Icon.Globe01 : Icon.Lock}
-							shortcut={{ modifiers: ["ctrl"], key: "return" }}
-							onAction={() => submitUnified(prefersLocalOnly(trimmed))}
-						/>
-						{trimmed && (
+			{trimmed ? (
+				<List.Item
+					id="submit-initial"
+					title="Ask AI"
+					subtitle="Press Enter to answer"
+					icon={{ source: Icon.Stars, tintColor: Color.Purple }}
+					actions={
+						<ActionPanel>
+							<Action
+								title="Ask AI"
+								icon={Icon.ArrowRight}
+								onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
+							/>
+							<Action
+								title={prefersLocalOnly(trimmed) ? "Include Web Results" : "Use Local Context Only"}
+								icon={prefersLocalOnly(trimmed) ? Icon.Globe01 : Icon.Lock}
+								shortcut={{ modifiers: ["ctrl"], key: "return" }}
+								onAction={() => submitUnified(prefersLocalOnly(trimmed))}
+							/>
 							<Action.OpenInBrowser
 								title="Open in Google"
 								url={`https://www.google.com/search?q=${encodeURIComponent(trimmed)}`}
 							/>
-						)}
-						<AdvancedMenu
-							observabilityProps={advancedObsProps}
-							showAppLauncher
-							onAskHandoff={
-								trimmed
-									? () =>
-											void handoffQuery(trimmed, {
-												docs,
-												messages,
-											})
-									: undefined
-							}
-						/>
-					</ActionPanel>
-				}
-			/>
+							<AdvancedMenu
+								observabilityProps={advancedObsProps}
+								showAppLauncher
+								onAskHandoff={() =>
+									void handoffQuery(trimmed, {
+										docs,
+										messages,
+									})
+								}
+							/>
+						</ActionPanel>
+					}
+				/>
+			) : null}
 
 			{!trimmed && (
 				<List.Section title="Menu">
