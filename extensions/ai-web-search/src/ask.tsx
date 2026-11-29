@@ -12,7 +12,7 @@ import {
 import { homedir } from "node:os";
 import { useEffect, useRef, useState } from "react";
 import { prefersLocalOnly, warmOllamaModel } from "./api";
-import { ConversationDetailView, HistoryThreadItem } from "./components";
+import { ConversationDetailView, EditDraftForm, HistoryThreadItem } from "./components";
 import {
 	type DraftRecord,
 	type UnifiedQueryResponse,
@@ -46,6 +46,7 @@ export default function AskWebCommand(props: LaunchProps) {
 		removeThread,
 		clearAllThreads,
 		stopStreaming,
+		updateTurnDraft,
 	} = useChatController({ initialQuery });
 
 	const [directQuery, setDirectQuery] = useState("");
@@ -82,6 +83,7 @@ export default function AskWebCommand(props: LaunchProps) {
 				onSelectThread={openThread}
 				onDeleteThread={removeThread}
 				onClearHistory={clearAllThreads}
+				onDraftUpdated={updateTurnDraft}
 			/>
 		);
 	}
@@ -139,19 +141,39 @@ export default function AskWebCommand(props: LaunchProps) {
 	const hasItemsBelow =
 		drafts.length > 0 || docs.length > 0 || messages.length > 0 || filteredHistory.length > 0;
 
+	const submitTitle = trimmed
+		? prefersLocalOnly(trimmed)
+			? "Ask Private Local AI"
+			: isPrivate
+				? "Ask Hybrid (Local + Web)"
+				: "Ask AI"
+		: "Type a question or keyword above...";
+
+	const summaryLines = [
+		`### ${submitTitle}`,
+		trimmed
+			? `**Route:** ${routeTag.value}`
+			: "**Unified Index:** Desktop, Documents, Email, WhatsApp & Saved Chats",
+		`- **Documents:** ${docs.length} match${docs.length === 1 ? "" : "es"}`,
+		`- **Messages:** ${messages.length} match${messages.length === 1 ? "" : "es"}`,
+		`- **Pending Drafts:** ${drafts.length}`,
+	].join("\n\n");
+
 	return (
 		<List
 			filtering={false}
 			isShowingDetail={hasItemsBelow}
+			navigationTitle="omafind"
 			searchText={directQuery}
 			onSearchTextChange={setDirectQuery}
 			searchBarPlaceholder="Ask anything, search Desktop/Documents/Emails/WhatsApp..."
 		>
 			<List.Item
 				id="submit-initial"
-				title={trimmed ? `Ask "${trimmed}"` : "Type a question or keyword above..."}
+				title={submitTitle}
 				icon={{ source: Icon.Stars, tintColor: Color.Purple }}
 				accessories={trimmed ? [{ tag: routeTag }] : []}
+				detail={hasItemsBelow ? <List.Item.Detail markdown={summaryLines} /> : undefined}
 				actions={
 					<ActionPanel>
 						<Action
@@ -214,7 +236,7 @@ export default function AskWebCommand(props: LaunchProps) {
 							accessories={[{ tag: { value: "Confirm Send", color: Color.Orange } }]}
 							detail={
 								<List.Item.Detail
-									markdown={`### ${d.subject}\n**To:** ${d.to.join(", ")}\n\n---\n\n${d.body}`}
+									markdown={`### ${d.subject}\n**To:** ${d.to.join(", ")}${d.cc.length > 0 ? `  \n**Cc:** ${d.cc.join(", ")}` : ""}\n\n---\n\n${d.body}`}
 								/>
 							}
 							actions={
@@ -223,6 +245,26 @@ export default function AskWebCommand(props: LaunchProps) {
 										title="Send Email Now"
 										icon={Icon.Envelope}
 										onAction={() => void handleDraftDecision(d, true)}
+									/>
+									<Action.Push
+										title="Edit Draft"
+										icon={Icon.Pencil}
+										shortcut={{ modifiers: ["ctrl"], key: "e" }}
+										target={
+											<EditDraftForm
+												draft={d}
+												onSaved={() => {
+													void unifiedQuery(trimmed, 6).then((r) => {
+														if (r) setUnified(r);
+													});
+												}}
+												onSent={() => {
+													void unifiedQuery(trimmed, 6).then((r) => {
+														if (r) setUnified(r);
+													});
+												}}
+											/>
+										}
 									/>
 									<Action.OpenInBrowser
 										title="Open in Mail Client"

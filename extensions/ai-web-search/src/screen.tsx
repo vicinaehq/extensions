@@ -93,6 +93,7 @@ export default function AskScreenCommand(props: LaunchProps) {
 		removeThread,
 		clearAllThreads,
 		stopStreaming,
+		updateTurnDraft,
 	} = useChatController({});
 
 	const [screenContext, setScreenContext] = useState<ScreenContext | null>(null);
@@ -118,6 +119,7 @@ export default function AskScreenCommand(props: LaunchProps) {
 				onSelectThread={openThread}
 				onDeleteThread={removeThread}
 				onClearHistory={clearAllThreads}
+				onDraftUpdated={updateTurnDraft}
 			/>
 		);
 	}
@@ -156,13 +158,14 @@ export default function AskScreenCommand(props: LaunchProps) {
 			filtering={false}
 			isShowingDetail
 			isLoading={!screenContext}
+			navigationTitle="Ask Screen"
 			searchText={query}
 			onSearchTextChange={setQuery}
 			searchBarPlaceholder={windowLabel}
 		>
 			<List.Item
 				id="ask-screen-custom"
-				title={trimmed ? `Ask: "${trimmed}"` : "Type a question above..."}
+				title={trimmed ? "Ask About Screen" : "Summarize What's on Screen"}
 				icon={{ source: Icon.Stars, tintColor: Color.Purple }}
 				detail={<List.Item.Detail markdown={previewMd} />}
 				actions={

@@ -35,6 +35,7 @@ import type {
 	ChatThread,
 	ConversationTurn,
 	DocumentHitRef,
+	DraftRecordRef,
 	MessageHitRef,
 	Preferences,
 	RouteMode,
@@ -512,6 +513,20 @@ export function useChatController(options: {
 		};
 	}, [initialQuery, runTurn]);
 
+	const updateTurnDraft = useCallback(
+		(turnId: string, draft: DraftRecordRef) => {
+			updateTurnById(
+				turnId,
+				(t) => ({
+					...t,
+					inlineDraft: draft,
+				}),
+				true,
+			);
+		},
+		[updateTurnById],
+	);
+
 	return {
 		thread,
 		history,
@@ -520,5 +535,6 @@ export function useChatController(options: {
 		removeThread,
 		clearAllThreads,
 		stopStreaming,
+		updateTurnDraft,
 	};
 }

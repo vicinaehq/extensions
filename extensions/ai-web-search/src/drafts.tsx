@@ -8,6 +8,7 @@ import {
 	showToast,
 } from "@vicinae/api";
 import { useCallback, useEffect, useState } from "react";
+import { EditDraftForm } from "./components";
 import {
 	type DraftRecord,
 	type PendingApprovalEntry,
@@ -133,6 +134,19 @@ export default function ReviewDraftsCommand() {
 									title="Send Email Now"
 									icon={Icon.Envelope}
 									onAction={() => void handleDecision(entry, true)}
+								/>
+								<Action.Push
+									title="Edit Draft"
+									icon={Icon.Pencil}
+									shortcut={{ modifiers: ["ctrl"], key: "e" }}
+									target={
+										<EditDraftForm
+											draft={draft}
+											challenge={challenge}
+											onSaved={() => void refresh()}
+											onSent={() => void refresh()}
+										/>
+									}
 								/>
 								<Action.OpenInBrowser
 									title="Open in Mail Client"

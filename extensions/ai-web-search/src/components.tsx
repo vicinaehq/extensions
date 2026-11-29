@@ -3,6 +3,7 @@ import {
 	ActionPanel,
 	Color,
 	Detail,
+	Form,
 	Grid,
 	Icon,
 	List,
@@ -14,7 +15,7 @@ import {
 import type React from "react";
 import { useEffect, useState } from "react";
 import { extractDomain } from "./api";
-import { launchAgyHandoff, resolveDraft } from "./daemon";
+import { launchAgyHandoff, resolveDraft, updateDraft } from "./daemon";
 import { getHistoryFilePath } from "./storage";
 import type {
 	ChatThread,
@@ -85,21 +86,148 @@ function renderTurnBody(turn: ConversationTurn, draftStateOverride?: string): st
 		const st = draftStateOverride ?? d.status;
 		const statusLabel =
 			st === "sent" ? "Sent" : st === "discarded" ? "Discarded" : "Ready to Confirm (`Enter` / `Ctrl+Shift+S`)";
-		return `${base}\n\n---\n### Email Draft · ${statusLabel}\n**To:** ${d.to.join(", ")}  \n**Subject:** ${d.subject}\n\n> ${d.body.split("\n").join("\n> ")}`;
+		return `${base}\n\n---\n### Email Draft · ${statusLabel}\n**To:** ${d.to.join(", ")}${d.cc.length > 0 ? `  \n**Cc:** ${d.cc.join(", ")}` : ""}  \n**Subject:** ${d.subject}\n\n> ${d.body.split("\n").join("\n> ")}`;
 	}
 	return base;
+}
+
+function parseAddressList(raw: string): string[] {
+	return raw
+		.split(",")
+		.map((s) => s.trim())
+		.filter((s) => s.length > 0);
+}
+
+export function EditDraftForm(props: {
+	draft: DraftRecordRef;
+	challenge?: string | null;
+	onSaved: (updated: DraftRecordRef) => void;
+	onSent?: (outcome: { outcome: string; sent_message_id?: string | null }) => void;
+}) {
+	const { pop } = useNavigation();
+	const [toText, setToText] = useState(props.draft.to.join(", "));
+	const [ccText, setCcText] = useState(props.draft.cc.join(", "));
+	const [subject, setSubject] = useState(props.draft.subject);
+	const [body, setBody] = useState(props.draft.body);
+	const [busy, setBusy] = useState(false);
+
+	const submit = async (sendNow: boolean) => {
+		const to = parseAddressList(toText);
+		const cc = parseAddressList(ccText);
+		if (to.length === 0) {
+			await showToast({
+				style: Toast.Style.Failure,
+				title: "Missing Recipient",
+				message: "Enter at least one address in To.",
+			});
+			return;
+		}
+		if (!subject.trim()) {
+			await showToast({
+				style: Toast.Style.Failure,
+				title: "Missing Subject",
+				message: "Subject cannot be empty.",
+			});
+			return;
+		}
+		setBusy(true);
+		const toast = await showToast({
+			style: Toast.Style.Animated,
+			title: sendNow ? "Saving & sending email..." : "Saving draft...",
+		});
+		try {
+			const updated = await updateDraft({
+				draft_id: props.draft.draft_id,
+				to,
+				cc,
+				subject: subject.trim(),
+				body,
+			});
+			props.onSaved(updated);
+			if (sendNow) {
+				const outcome = await resolveDraft(updated.draft_id, true, props.challenge);
+				props.onSent?.(outcome);
+				toast.style = Toast.Style.Success;
+				toast.title = "Email Sent";
+				toast.message = outcome.sent_message_id ?? updated.to.join(", ");
+			} else {
+				toast.style = Toast.Style.Success;
+				toast.title = "Draft Saved";
+			}
+			pop();
+		} catch (err) {
+			toast.style = Toast.Style.Failure;
+			toast.title = sendNow ? "Send Failed" : "Save Failed";
+			toast.message = err instanceof Error ? err.message : String(err);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	return (
+		<Form
+			isLoading={busy}
+			navigationTitle="Edit Email Draft"
+			actions={
+				<ActionPanel>
+					<Action.SubmitForm
+						title="Save Draft"
+						icon={Icon.Check}
+						onSubmit={() => void submit(false)}
+					/>
+					<Action.SubmitForm
+						title="Save & Send Now"
+						icon={Icon.Envelope}
+						shortcut={{ modifiers: ["ctrl"], key: "return" }}
+						onSubmit={() => void submit(true)}
+					/>
+				</ActionPanel>
+			}
+		>
+			<Form.TextField
+				id="to"
+				title="To"
+				placeholder="recipient@example.com, ..."
+				value={toText}
+				onChange={setToText}
+			/>
+			<Form.TextField
+				id="cc"
+				title="Cc"
+				placeholder="Optional comma-separated addresses"
+				value={ccText}
+				onChange={setCcText}
+			/>
+			<Form.TextField
+				id="subject"
+				title="Subject"
+				placeholder="Subject line"
+				value={subject}
+				onChange={setSubject}
+			/>
+			<Form.TextArea
+				id="body"
+				title="Body"
+				placeholder="Email message body..."
+				value={body}
+				onChange={setBody}
+			/>
+		</Form>
+	);
 }
 
 export function formatThreadMarkdown(
 	turns: ConversationTurn[],
 	draftStateOverride?: string,
+	omitTopHeading = false,
 ): string {
 	if (turns.length === 0) return "";
 	const [latest, ...previous] = turns;
-	const sections: string[] = [
-		`## ${latest.query}`,
-		renderTurnBody(latest, draftStateOverride),
-	];
+	const sections: string[] = [];
+	if (!omitTopHeading) {
+		sections.push(`## ${latest.query}`);
+	}
+	sections.push(renderTurnBody(latest, draftStateOverride));
 
 	if (latest.phase === "done" && latest.images.length > 0) {
 		const thumbs = latest.images
@@ -224,7 +352,13 @@ export function PromptInputView(props: {
 		>
 			<List.Item
 				id="submit-prompt"
-				title={trimmed ? `Ask "${trimmed}"` : props.placeholder}
+				title={
+					trimmed
+						? props.title === "Follow-up"
+							? "Send Follow-up"
+							: "Ask AI"
+						: props.placeholder
+				}
 				icon={{ source: Icon.Stars, tintColor: Color.Purple }}
 				actions={
 					<ActionPanel>
@@ -281,7 +415,7 @@ export function HistoryThreadItem(props: {
 			accessories={[{ text: label }]}
 			keywords={[thread.title, ...thread.turns.map((t) => t.query)]}
 			icon={thread.kind === "screen" ? Icon.Stars : Icon.SpeechBubble}
-			detail={<List.Item.Detail markdown={formatThreadMarkdown(thread.turns)} />}
+			detail={<List.Item.Detail markdown={formatThreadMarkdown(thread.turns, undefined, true)} />}
 			actions={
 				<ActionPanel>
 					<Action
@@ -367,20 +501,25 @@ export function ConversationDetailView(props: {
 	onSelectThread: (thread: ChatThread) => void;
 	onDeleteThread: (thread: ChatThread) => Promise<boolean>;
 	onClearHistory: () => Promise<boolean>;
+	onDraftUpdated?: (turnId: string, draft: DraftRecordRef) => void;
 }) {
 	const latest = props.thread.turns[0];
 	const isLoading =
 		latest.phase === "searching" || latest.phase === "synthesizing";
 	const status = phaseStatus(latest.phase);
 	const hadWebSearch = latest.results.length > 0;
+	const [draftOverride, setDraftOverride] = useState<DraftRecordRef | undefined>(
+		latest.inlineDraft,
+	);
 	const [draftStatus, setDraftStatus] = useState<string | undefined>(
 		latest.inlineDraft?.status,
 	);
 	useEffect(() => {
+		setDraftOverride(latest.inlineDraft);
 		setDraftStatus(latest.inlineDraft?.status);
-	}, [latest.id, latest.inlineDraft?.status]);
+	}, [latest.id, latest.inlineDraft]);
 
-	const inlineDraft = latest.inlineDraft;
+	const inlineDraft = draftOverride ?? latest.inlineDraft;
 	const draftActionable =
 		inlineDraft && (draftStatus ?? inlineDraft.status) === "pending";
 
@@ -403,11 +542,16 @@ export function ConversationDetailView(props: {
 		}
 	};
 
+	const activeThreadTurns: ConversationTurn[] =
+		inlineDraft && inlineDraft !== latest.inlineDraft
+			? [{ ...latest, inlineDraft }, ...props.thread.turns.slice(1)]
+			: props.thread.turns;
+
 	return (
 		<Detail
 			isLoading={isLoading}
-			navigationTitle={latest.query}
-			markdown={formatThreadMarkdown(props.thread.turns, draftStatus)}
+			navigationTitle={latest.screenContext ? "omafind · Ask Screen" : "omafind"}
+			markdown={formatThreadMarkdown(activeThreadTurns, draftStatus)}
 			metadata={
 				<Detail.Metadata>
 					<Detail.Metadata.Label title="Status" text={status} />
@@ -479,6 +623,30 @@ export function ConversationDetailView(props: {
 								icon={Icon.Envelope}
 								onAction={() => void handleInlineDraftDecision(true)}
 							/>
+							<Action.Push
+								title="Edit Draft"
+								icon={Icon.Pencil}
+								shortcut={{ modifiers: ["ctrl"], key: "e" }}
+								target={
+									<EditDraftForm
+										draft={inlineDraft}
+										onSaved={(updated) => {
+											setDraftOverride(updated);
+											props.onDraftUpdated?.(latest.id, updated);
+										}}
+										onSent={(outcome) => {
+											setDraftStatus(outcome.outcome);
+											const sentDraft = {
+												...inlineDraft,
+												status: outcome.outcome,
+												sent_message_id: outcome.sent_message_id,
+											};
+											setDraftOverride(sentDraft);
+											props.onDraftUpdated?.(latest.id, sentDraft);
+										}}
+									/>
+								}
+							/>
 							<Action.OpenInBrowser
 								title="Open in Mail Client"
 								url={buildMailtoHref(inlineDraft)}
@@ -495,7 +663,7 @@ export function ConversationDetailView(props: {
 						<>
 							<Action.CopyToClipboard
 								title="Copy Ollama Setup Command"
-								content="omarchy pkg add ollama && systemctl --user enable --now ollama && ollama pull qwen2.5:7b && ollama pull nomic-embed-text"
+								content="sudo systemctl enable --now ollama && ollama pull qwen2.5:3b && ollama pull nomic-embed-text"
 							/>
 							<Action
 								title="Use Cloud Once (Consent)"

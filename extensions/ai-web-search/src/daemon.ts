@@ -189,6 +189,31 @@ export async function createInlineDraft(params: {
 	throw new Error(resp.message || "Failed creating draft");
 }
 
+export async function updateDraft(params: {
+	draft_id: string;
+	to: string[];
+	cc?: string[];
+	subject: string;
+	body: string;
+}): Promise<DraftRecord> {
+	const resp = await sendIpcRequest<{
+		status: string;
+		draft?: DraftRecord;
+		message?: string;
+	}>({
+		op: "update_draft",
+		draft_id: params.draft_id,
+		to: params.to,
+		cc: params.cc ?? [],
+		subject: params.subject,
+		body: params.body,
+	});
+	if (resp.status === "draft_updated" && resp.draft) {
+		return resp.draft;
+	}
+	throw new Error(resp.message || "Failed updating draft");
+}
+
 export async function searchPersonalDocuments(
 	query: string,
 	options?: {
