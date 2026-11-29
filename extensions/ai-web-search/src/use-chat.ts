@@ -33,6 +33,7 @@ import {
 	clearChatThreads,
 	deleteChatThread,
 	loadChatThreads,
+	loadChatThreadsAsync,
 	upsertChatThread,
 } from "./storage";
 import type {
@@ -133,6 +134,14 @@ export function useChatController(options: {
 	const abortRef = useRef<AbortController | null>(null);
 	const mountedRef = useRef(true);
 	const didAutoLaunchRef = useRef(false);
+
+	useEffect(() => {
+		void loadChatThreadsAsync().then((threads) => {
+			if (mountedRef.current) {
+				setHistory(threads);
+			}
+		});
+	}, []);
 
 	const commitThread = useCallback(
 		(nextThread: ChatThread | null, persist = false) => {

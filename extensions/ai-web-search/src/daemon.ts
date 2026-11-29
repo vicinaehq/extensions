@@ -418,6 +418,74 @@ export async function getDaemonStatus(): Promise<DaemonStatus | null> {
 	}
 }
 
+export async function listChatThreadsRpc(limit = 50): Promise<ChatThread[] | null> {
+	try {
+		const resp = await sendIpcRequest<{
+			status: string;
+			threads_json?: string[];
+		}>({ op: "list_chat_threads", limit }, 1200);
+		if (resp.status !== "chat_threads_list" || !Array.isArray(resp.threads_json)) {
+			return null;
+		}
+		const out: ChatThread[] = [];
+		for (const raw of resp.threads_json) {
+			try {
+				const parsed = JSON.parse(raw) as ChatThread;
+				if (parsed && typeof parsed.id === "string" && Array.isArray(parsed.turns)) {
+					out.push(parsed);
+				}
+			} catch {
+				// Skip malformed encrypted thread row
+			}
+		}
+		return out;
+	} catch {
+		return null;
+	}
+}
+
+export async function upsertChatThreadRpc(thread: ChatThread): Promise<boolean> {
+	try {
+		const resp = await sendIpcRequest<{ status: string }>(
+			{
+				op: "upsert_chat_thread",
+				id: thread.id,
+				title: thread.title,
+				updated_at: thread.updatedAt,
+				payload_json: JSON.stringify(thread),
+			},
+			1500,
+		);
+		return resp.status === "ok";
+	} catch {
+		return false;
+	}
+}
+
+export async function deleteChatThreadRpc(id: string): Promise<boolean> {
+	try {
+		const resp = await sendIpcRequest<{ status: string }>(
+			{ op: "delete_chat_thread", id },
+			1000,
+		);
+		return resp.status === "ok";
+	} catch {
+		return false;
+	}
+}
+
+export async function clearChatThreadsRpc(): Promise<boolean> {
+	try {
+		const resp = await sendIpcRequest<{ status: string }>(
+			{ op: "clear_chat_threads" },
+			1000,
+		);
+		return resp.status === "ok";
+	} catch {
+		return false;
+	}
+}
+
 export async function triggerReindex(): Promise<string> {
 	const { stdout } = await execFileAsync("omafind", ["reindex"], {
 		timeout: 15_000,
