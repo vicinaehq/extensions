@@ -241,15 +241,9 @@ export default function AskWebCommand(props: LaunchProps) {
 							}
 							actions={
 								<ActionPanel>
-									<Action
-										title="Send Email Now"
-										icon={Icon.Envelope}
-										onAction={() => void handleDraftDecision(d, true)}
-									/>
 									<Action.Push
-										title="Edit Draft"
+										title="Review & Edit Draft"
 										icon={Icon.Pencil}
-										shortcut={{ modifiers: ["ctrl"], key: "e" }}
 										target={
 											<EditDraftForm
 												draft={d}
@@ -265,6 +259,12 @@ export default function AskWebCommand(props: LaunchProps) {
 												}}
 											/>
 										}
+									/>
+									<Action
+										title="Send Draft As-Is"
+										icon={Icon.Envelope}
+										shortcut={{ modifiers: ["ctrl", "shift"], key: "return" }}
+										onAction={() => void handleDraftDecision(d, true)}
 									/>
 									<Action.OpenInBrowser
 										title="Open in Mail Client"

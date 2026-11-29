@@ -24,6 +24,7 @@ import {
 	deidentifyForWeb,
 	getDaemonStatus,
 	unifiedQuery,
+	updateDraft,
 } from "./daemon";
 import {
 	clearChatThreads,
@@ -395,7 +396,25 @@ export function useChatController(options: {
 					let createdDraft = undefined;
 					if (parsedDraft.draft) {
 						try {
-							createdDraft = await createInlineDraft(parsedDraft.draft);
+							const priorDraft =
+								mode === "followup" || mode === "regenerate"
+									? prevLatest?.inlineDraft
+									: undefined;
+							if (priorDraft && priorDraft.status === "pending") {
+								try {
+									createdDraft = await updateDraft({
+										draft_id: priorDraft.draft_id,
+										to: parsedDraft.draft.to,
+										cc: parsedDraft.draft.cc,
+										subject: parsedDraft.draft.subject,
+										body: parsedDraft.draft.body,
+									});
+								} catch {
+									createdDraft = await createInlineDraft(parsedDraft.draft);
+								}
+							} else {
+								createdDraft = await createInlineDraft(parsedDraft.draft);
+							}
 						} catch {
 							// Keep clean answer text even if draft store fails
 						}

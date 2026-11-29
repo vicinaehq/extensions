@@ -85,7 +85,11 @@ function renderTurnBody(turn: ConversationTurn, draftStateOverride?: string): st
 		const d = turn.inlineDraft;
 		const st = draftStateOverride ?? d.status;
 		const statusLabel =
-			st === "sent" ? "Sent" : st === "discarded" ? "Discarded" : "Ready to Confirm (`Enter` / `Ctrl+Shift+S`)";
+			st === "sent"
+				? "Sent"
+				: st === "discarded"
+					? "Discarded"
+					: "Ready to Review (`Enter` = Edit & Send · `Ctrl+Shift+Enter` = Send As-Is · `Ctrl+X` = Discard)";
 		return `${base}\n\n---\n### Email Draft · ${statusLabel}\n**To:** ${d.to.join(", ")}${d.cc.length > 0 ? `  \n**Cc:** ${d.cc.join(", ")}` : ""}  \n**Subject:** ${d.subject}\n\n> ${d.body.split("\n").join("\n> ")}`;
 	}
 	return base;
@@ -171,19 +175,23 @@ export function EditDraftForm(props: {
 			actions={
 				<ActionPanel>
 					<Action.SubmitForm
-						title="Save Draft"
-						icon={Icon.Check}
-						onSubmit={() => void submit(false)}
+						title="Save & Send Email"
+						icon={Icon.Envelope}
+						onSubmit={() => void submit(true)}
 					/>
 					<Action.SubmitForm
-						title="Save & Send Now"
-						icon={Icon.Envelope}
-						shortcut={{ modifiers: ["ctrl"], key: "return" }}
-						onSubmit={() => void submit(true)}
+						title="Save Draft (Keep Pending)"
+						icon={Icon.Check}
+						shortcut={{ modifiers: ["ctrl"], key: "s" }}
+						onSubmit={() => void submit(false)}
 					/>
 				</ActionPanel>
 			}
 		>
+			<Form.Description
+				title="Controls"
+				text="Ctrl+Enter to Save & Send Email · Ctrl+S to Save Draft · Esc to return"
+			/>
 			<Form.TextField
 				id="to"
 				title="To"
@@ -599,6 +607,23 @@ export function ConversationDetailView(props: {
 							text={`${latest.images.length} · Ctrl+I`}
 						/>
 					)}
+					{inlineDraft && (
+						<>
+							<Detail.Metadata.Separator />
+							<Detail.Metadata.Label
+								title="Draft"
+								text={draftStatus ?? inlineDraft.status}
+							/>
+							<Detail.Metadata.Label
+								title="To"
+								text={inlineDraft.to.join(", ")}
+							/>
+							<Detail.Metadata.Label
+								title="Subject"
+								text={inlineDraft.subject}
+							/>
+						</>
+					)}
 					{latest.results.length > 0 && (
 						<>
 							<Detail.Metadata.Separator />
@@ -618,15 +643,9 @@ export function ConversationDetailView(props: {
 				<ActionPanel>
 					{draftActionable && inlineDraft && (
 						<>
-							<Action
-								title="Send Email Now"
-								icon={Icon.Envelope}
-								onAction={() => void handleInlineDraftDecision(true)}
-							/>
 							<Action.Push
-								title="Edit Draft"
+								title="Review & Edit Draft"
 								icon={Icon.Pencil}
-								shortcut={{ modifiers: ["ctrl"], key: "e" }}
 								target={
 									<EditDraftForm
 										draft={inlineDraft}
@@ -647,6 +666,25 @@ export function ConversationDetailView(props: {
 									/>
 								}
 							/>
+							<Action.Push
+								title="Revise Draft with AI"
+								icon={Icon.Stars}
+								shortcut={{ modifiers: ["ctrl"], key: "e" }}
+								target={
+									<PromptInputView
+										title="Revise Draft"
+										placeholder="e.g. Make it shorter, change rate to $68, add CC..."
+										priorTurns={props.thread.turns}
+										onSubmit={(q) => props.onRunTurn(q, "followup", { useWeb: false })}
+									/>
+								}
+							/>
+							<Action
+								title="Send Draft As-Is"
+								icon={Icon.Envelope}
+								shortcut={{ modifiers: ["ctrl", "shift"], key: "return" }}
+								onAction={() => void handleInlineDraftDecision(true)}
+							/>
 							<Action.OpenInBrowser
 								title="Open in Mail Client"
 								url={buildMailtoHref(inlineDraft)}
@@ -654,6 +692,7 @@ export function ConversationDetailView(props: {
 							<Action
 								title="Discard Draft"
 								icon={Icon.Trash}
+								shortcut={{ modifiers: ["ctrl"], key: "x" }}
 								style={Action.Style.Destructive}
 								onAction={() => void handleInlineDraftDecision(false)}
 							/>
