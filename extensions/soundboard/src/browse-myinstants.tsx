@@ -8,14 +8,14 @@ import { prefs } from "./lib/sounds";
 
 const fail = (title: string, e: unknown) => showToast({ style: Toast.Style.Failure, title, message: errorMessage(e) });
 
-/** Preview for yourself only (never into the virtual mic), and keep a copy in Recent. */
-async function preview(i: Instant) {
+/** Play like any soundboard sound (into the virtual mic too, when enabled) and keep a copy in Recent. */
+async function playClip(i: Instant) {
   try {
     const file = await cachedCopy(i);
     await recordInstantPlay(i, file);
-    await playFile(file, { ...prefs(), mic: false });
+    await playFile(file);
   } catch (e) {
-    await fail("Preview failed", e);
+    await fail(`Couldn't play `, e);
   }
 }
 
@@ -70,10 +70,10 @@ export default function Command() {
   const actions = (i: Instant, recentKey?: string) => (
     <ActionPanel>
       <Action
-        title="Preview"
+        title="Play"
         icon={Icon.Play}
         onAction={async () => {
-          await preview(i);
+          await playClip(i);
           await refreshRecent();
         }}
       />
@@ -87,7 +87,7 @@ export default function Command() {
           await refreshRecent();
         }}
       />
-      <Action title="Stop Preview" icon={Icon.Stop} shortcut={{ modifiers: ["ctrl"], key: "." }} onAction={stop} />
+      <Action title="Stop All Sounds" icon={Icon.Stop} shortcut={{ modifiers: ["ctrl"], key: "." }} onAction={stop} />
       {i.page && <Action.OpenInBrowser title="Open on MyInstants" url={i.page} />}
       <Action.CopyToClipboard title="Copy MP3 Link" content={i.mp3} />
       {recentKey && (

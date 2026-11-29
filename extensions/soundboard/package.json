@@ -50,10 +50,18 @@
       "default": false
     },
     {
+      "name": "micVolume",
+      "type": "textfield",
+      "title": "Mic Volume",
+      "description": "Level of sounds sent into the virtual microphone, in percent (1-100). Below 100 leaves room for your voice so loud clips don't distort.",
+      "required": false,
+      "default": "70"
+    },
+    {
       "name": "recentCount",
       "type": "textfield",
       "title": "Recent Sounds",
-      "description": "How many recently played sounds to show at the top (0 to turn off, max 50). Previewed MyInstants clips are kept here until they drop off.",
+      "description": "How many recently played sounds to show at the top (0 to turn off, max 50). MyInstants clips you play are kept here until they drop off.",
       "required": false,
       "default": "10"
     }
@@ -99,7 +107,7 @@
     {
       "name": "browse-myinstants",
       "title": "Browse MyInstants",
-      "description": "Search meme sounds on myinstants.com, preview them and save them to your sound folder",
+      "description": "Search meme sounds on myinstants.com, play them and save them to your sound folder",
       "mode": "view",
       "keywords": [
         "meme",

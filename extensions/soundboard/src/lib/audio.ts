@@ -20,11 +20,16 @@ function player(): Player {
   throw new Error("Neither pw-play (PipeWire) nor paplay (PulseAudio) was found. Install pipewire-bin or pulseaudio-utils.");
 }
 
-function volumeFraction(p: Prefs) {
-  const pct = Number.parseFloat(p.volume ?? "80");
-  const v = Number.isFinite(pct) ? pct / 100 : 0.8;
-  return Math.min(1.5, Math.max(0.01, v));
+function percent(value: string | undefined, fallback: number, max: number) {
+  const pct = Number.parseFloat(value ?? "");
+  const v = Number.isFinite(pct) ? pct / 100 : fallback;
+  return Math.min(max, Math.max(0.01, v));
 }
+
+const volumeFraction = (p: Prefs) => percent(p.volume, 0.8, 1.5);
+
+/** Level sent into the virtual mic. Below 100% so a loud clip plus your voice doesn't clip. */
+const micVolumeFraction = (p: Prefs) => percent(p.micVolume, 0.7, 1);
 
 function playerArgs(pl: Player, file: string, volume: number, target?: string): string[] {
   if (pl.kind === "pw-play") {
@@ -109,7 +114,7 @@ export async function playFile(file: string, p: Prefs = prefs()): Promise<{ toMi
 
   const jobs = [startPlayer(pl, playerArgs(pl, file, volume))];
   // Only target the mix sink if it really exists: a missing target silently falls back to the speakers.
-  if (toMic) jobs.push(startPlayer(pl, playerArgs(pl, file, 1, MIX_SINK)));
+  if (toMic) jobs.push(startPlayer(pl, playerArgs(pl, file, micVolumeFraction(p), MIX_SINK)));
   await Promise.all(jobs);
   return { toMic };
 }

@@ -11,7 +11,7 @@ The extension ships no sounds. You add your own (see [Where to get sounds](#wher
 | **Soundboard** | Browse and play your sounds, assign quick slots and global hotkeys |
 | **Play Sound** | Play a sound by name (global hotkeys run this one) |
 | **Stop Sounds** | Stop everything the soundboard is playing |
-| **Browse MyInstants** | Search myinstants.com, preview clips and save them to your sound folder |
+| **Browse MyInstants** | Search myinstants.com, play clips straight away and save them to your sound folder |
 
 You can give any of these a desktop shortcut too: find its ID with `vicinae cmd ls | grep soundboard` and bind `vicinae cmd launch <id>`. If you switch between a local build and the store version, the ID changes, so remove and re-add your hotkeys.
 
@@ -26,7 +26,7 @@ You can give any of these a desktop shortcut too: find its ID with `vicinae cmd 
 | Set a global hotkey for the selected sound | `Ctrl+G` |
 | Reload sounds | `Ctrl+R` |
 
-When the search box is empty, a **Recent** section at the top shows what you played last, whether from the list, a quick slot or a global hotkey. MyInstants clips you previewed show up there too, played from a kept copy, with **Save to Soundboard** (`Ctrl+S`) to make them permanent; once saved, the Recent entry points at the saved file. Unsaved copies are deleted once they drop out of Recent.
+When the search box is empty, a **Recent** section at the top shows what you played last, whether from the list, a quick slot or a global hotkey. MyInstants clips you played show up there too, played from a kept copy, with **Save to Soundboard** (`Ctrl+S`) to make them permanent; once saved, the Recent entry points at the saved file. Unsaved copies are deleted once they drop out of Recent.
 
 `Ctrl+B` shows everything else: remove hotkeys, the stop-sounds hotkey, virtual mic setup, and opening the sound folder.
 
@@ -34,9 +34,9 @@ When the search box is empty, a **Recent** section at the top shows what you pla
 
 | Action | Key |
 |---|---|
-| Preview the clip | `Enter` |
+| Play the clip (into the virtual mic too, when enabled) | `Enter` |
 | Save it to your soundboard | `Ctrl+S` |
-| Stop the preview | `Ctrl+.` |
+| Stop all sounds | `Ctrl+.` |
 
 Saved clips go to `<first sound folder>/MyInstants/`.
 
@@ -58,6 +58,8 @@ Turn on **Virtual Microphone** in the preferences, then choose **Set Up Virtual 
 
 You still hear sounds through your speakers. The devices last until you log out. Playing a sound re-creates them if they are missing. If you change microphones (for example by plugging in a headset), run **Rebuild Virtual Mic** so the new mic is mixed in. **Remove Virtual Mic** unloads everything it created.
 
+If sounds come through choppy or muffled in Google Meet, turn off Meet's **Noise cancellation** (Settings → Audio): it treats sound effects as background noise. If they distort when you talk over them, lower **Mic Volume**.
+
 Requires `pactl` (`pulseaudio-utils`) on PipeWire or PulseAudio.
 
 ## Preferences
@@ -69,6 +71,7 @@ Requires `pactl` (`pulseaudio-utils`) on PipeWire or PulseAudio.
 | Playback | off | Stop the current sound when a new one starts |
 | Recent Sounds | `10` | How many recent plays to show at the top; `0` turns it off |
 | Virtual Microphone | off | See above |
+| Mic Volume | `70` | Level of sounds sent into the virtual mic (1–100). Below 100 leaves room for your voice, so loud clips don't distort |
 | Region (Browse MyInstants) | United States | Which popular list to show before you search |
 
 ## Where to get sounds
