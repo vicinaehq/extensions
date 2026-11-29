@@ -438,6 +438,16 @@ export function useChatController(options: {
 					const parsedDraft = extractInlineDraftSuggestion(fullRawAnswer);
 					let createdDraft = undefined;
 					if (parsedDraft.draft) {
+						const safeCreate = async () => {
+							try {
+								return await createInlineDraft(parsedDraft.draft!);
+							} catch (err) {
+								if (parsedDraft.draft?.attachments && parsedDraft.draft.attachments.length > 0) {
+									return await createInlineDraft({ ...parsedDraft.draft, attachments: [] });
+								}
+								throw err;
+							}
+						};
 						try {
 							const priorDraft =
 								mode === "followup" || mode === "regenerate"
@@ -451,12 +461,16 @@ export function useChatController(options: {
 										cc: parsedDraft.draft.cc,
 										subject: parsedDraft.draft.subject,
 										body: parsedDraft.draft.body,
+										...(parsedDraft.draft.attachments &&
+										parsedDraft.draft.attachments.length > 0
+											? { attachments: parsedDraft.draft.attachments }
+											: {}),
 									});
 								} catch {
-									createdDraft = await createInlineDraft(parsedDraft.draft);
+									createdDraft = await safeCreate();
 								}
 							} else {
-								createdDraft = await createInlineDraft(parsedDraft.draft);
+								createdDraft = await safeCreate();
 							}
 						} catch {
 							// Keep clean answer text even if draft store fails

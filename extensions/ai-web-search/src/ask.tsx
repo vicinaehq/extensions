@@ -1,4 +1,5 @@
 import { Action, ActionPanel, Color, Icon, type LaunchProps, List, Toast, showToast } from "@vicinae/api";
+import { homedir } from "node:os";
 import { useEffect, useRef, useState } from "react";
 import { prefersLocalOnly, warmOllamaModel } from "./api";
 import {
@@ -6,6 +7,7 @@ import {
 	ConversationDetailView,
 	EditDraftForm,
 	HistoryThreadItem,
+	formatRelativeTime,
 } from "./components";
 import {
 	type DraftRecord,
@@ -18,6 +20,11 @@ import { AdvancedMenu, handoffQuery } from "./observability";
 import SearchPersonalContextCommand from "./personal";
 import AskScreenCommand from "./screen";
 import { useChatController } from "./use-chat";
+
+function shortenHome(fullPath: string): string {
+	const home = homedir();
+	return fullPath.startsWith(home) ? `~${fullPath.slice(home.length)}` : fullPath;
+}
 
 function buildMailtoHref(draft: DraftRecord): string {
 	const params = new URLSearchParams();
@@ -80,25 +87,55 @@ export default function AskWebCommand(props: LaunchProps) {
 	}
 
 	const trimmed = directQuery.trim();
+	const isSearchingLocal = trimmed.length >= 2;
 	const needle = trimmed.toLowerCase();
-	const filteredHistory = needle
-		? history.filter(
-				(item) =>
-					item.title.toLowerCase().includes(needle) ||
-					item.turns.some((t) => t.query.toLowerCase().includes(needle)),
-			)
-		: history.slice(0, 3);
 
-	const docs = unified?.docs ?? [];
-	const messages = unified?.messages ?? [];
+	const docs = isSearchingLocal ? unified?.docs ?? [] : [];
+	const messages = isSearchingLocal ? unified?.messages ?? [] : [];
+	const artifacts = isSearchingLocal ? unified?.artifacts ?? [] : [];
 	const drafts = unified?.drafts ?? [];
+
 	const filteredDrafts = needle
 		? drafts.filter(
 				(d) =>
 					d.subject.toLowerCase().includes(needle) ||
+					d.body.toLowerCase().includes(needle) ||
 					d.to.some((addr) => addr.toLowerCase().includes(needle)),
 			)
 		: [];
+
+	// Merge FTS5/vector-indexed chat artifacts with in-memory history matches (deduplicated)
+	const seenThreadIds = new Set<string>();
+	const matchingThreads = [];
+	for (const art of artifacts) {
+		if (art.kind === "chat" && art.id.startsWith("chat:")) {
+			const tid = art.id.slice("chat:".length);
+			const matched = history.find((h) => h.id === tid);
+			if (matched && !seenThreadIds.has(tid)) {
+				seenThreadIds.add(tid);
+				matchingThreads.push(matched);
+			}
+		}
+	}
+	if (needle) {
+		for (const item of history) {
+			if (seenThreadIds.has(item.id)) continue;
+			const matchesText =
+				item.title.toLowerCase().includes(needle) ||
+				item.turns.some(
+					(t) =>
+						t.query.toLowerCase().includes(needle) ||
+						t.answer.toLowerCase().includes(needle),
+				);
+			if (matchesText) {
+				seenThreadIds.add(item.id);
+				matchingThreads.push(item);
+			}
+		}
+	}
+
+	const idleRecentHistory = !trimmed ? history.slice(0, 3) : [];
+	const visibleHistory = isSearchingLocal ? matchingThreads.slice(0, 5) : idleRecentHistory;
 
 	const handleDraftDecision = async (draft: DraftRecord, approve: boolean) => {
 		const toast = await showToast({
@@ -132,8 +169,8 @@ export default function AskWebCommand(props: LaunchProps) {
 
 	const advancedObsProps = {
 		unified,
-		docs,
-		messages,
+		docs: unified?.docs ?? [],
+		messages: unified?.messages ?? [],
 		pendingDrafts: drafts,
 		onRefreshParent: () => {
 			void unifiedQuery(trimmed, 6).then((r) => {
@@ -149,7 +186,7 @@ export default function AskWebCommand(props: LaunchProps) {
 			navigationTitle="omafind"
 			searchText={directQuery}
 			onSearchTextChange={setDirectQuery}
-			searchBarPlaceholder="Ask AI or navigate..."
+			searchBarPlaceholder="Ask AI or search files, emails, messages, drafts & chats..."
 		>
 			{trimmed ? (
 				<List.Item
@@ -322,9 +359,103 @@ export default function AskWebCommand(props: LaunchProps) {
 				</List.Section>
 			)}
 
-			{filteredHistory.length > 0 && (
-				<List.Section title="Recent">
-					{filteredHistory.map((item) => (
+			{isSearchingLocal && (docs.length > 0 || messages.length > 0) && (
+				<List.Section title="Matching Personal Context">
+					{docs.slice(0, 4).map((doc) => {
+						const shortPath = shortenHome(doc.path);
+						return (
+							<List.Item
+								key={doc.path}
+								id={`doc:${doc.path}`}
+								title={doc.title}
+								subtitle={shortPath}
+								icon={{
+									source: doc.source_type === "pdf" ? Icon.Book : Icon.BlankDocument,
+									tintColor: Color.Blue,
+								}}
+								actions={
+									<ActionPanel>
+										<Action.Open title="Open File" target={doc.path} />
+										<Action
+											title="Ask AI About File"
+											icon={Icon.Stars}
+											shortcut={{ modifiers: ["ctrl"], key: "return" }}
+											onAction={() => {
+												const q = trimmed || `Summarize ${doc.title}`;
+												setDirectQuery("");
+												void runTurn(q, "new", {
+													useWeb: false,
+													localDocs: [doc],
+													ollama: unified?.ollama,
+												});
+											}}
+										/>
+										<Action.CopyToClipboard title="Copy Path" content={doc.path} />
+										<AdvancedMenu
+											observabilityProps={{ ...advancedObsProps, docs: [doc] }}
+											showAppLauncher
+											onAskHandoff={() =>
+												void handoffQuery(trimmed || `Analyze ${shortPath}`, {
+													docs: [doc],
+												})
+											}
+										/>
+									</ActionPanel>
+								}
+							/>
+						);
+					})}
+					{messages.slice(0, 4).map((msg) => (
+						<List.Item
+							key={msg.id}
+							id={`msg:${msg.id}`}
+							title={msg.subject || msg.chat_or_folder}
+							subtitle={msg.sender}
+							icon={{
+								source: msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope,
+								tintColor: Color.Green,
+							}}
+							accessories={
+								msg.sent_at
+									? [{ text: formatRelativeTime(msg.sent_at * 1000) }]
+									: []
+							}
+							actions={
+								<ActionPanel>
+									<Action
+										title="Ask AI About Message"
+										icon={Icon.Stars}
+										onAction={() => {
+											const q = trimmed || `Summarize this message from ${msg.sender}`;
+											setDirectQuery("");
+											void runTurn(q, "new", {
+												useWeb: false,
+												localMessages: [msg],
+												ollama: unified?.ollama,
+											});
+										}}
+									/>
+									<Action.CopyToClipboard title="Copy Snippet" content={msg.snippet} />
+									<AdvancedMenu
+										observabilityProps={{ ...advancedObsProps, messages: [msg] }}
+										showAppLauncher
+										onAskHandoff={() =>
+											void handoffQuery(
+												trimmed || `Inspect message "${msg.subject}"`,
+												{ messages: [msg] },
+											)
+										}
+									/>
+								</ActionPanel>
+							}
+						/>
+					))}
+				</List.Section>
+			)}
+
+			{visibleHistory.length > 0 && (
+				<List.Section title={isSearchingLocal ? "Matching Past Chats & Artifacts" : "Recent"}>
+					{visibleHistory.map((item) => (
 						<HistoryThreadItem
 							key={item.id}
 							thread={item}

@@ -238,12 +238,18 @@ function parseDraftJsonPayload(rawJson: string): ParsedDraftSuggestion["draft"] 
 	const subject = typeof parsed.subject === "string" ? parsed.subject.trim() : "";
 	const body = typeof parsed.body === "string" ? parsed.body.trim() : "";
 	if (to.length > 0 && subject && body) {
+		const attachments = Array.isArray(parsed.attachments)
+			? parsed.attachments
+					.filter((s): s is string => typeof s === "string")
+					.map((s) => s.trim())
+					.filter(Boolean)
+			: [];
 		return {
 			to,
 			cc,
 			subject,
 			body,
-			attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
+			attachments,
 		};
 	}
 	return undefined;
@@ -534,7 +540,7 @@ export function buildUserContextPrompt(
 	);
 	if (DRAFT_INTENT_RE.test(query)) {
 		parts.push(
-			'Draft output requirement:\n1. First write a 1-sentence factual summary.\n2. Then on its own line append valid single-line JSON inside opening and closing tags (put any CC emails in "cc", or [] if none): <omafind_draft>{"to":["addr@example.com"],"cc":[],"subject":"...","body":"Line 1\\n\\nLine 2"}</omafind_draft>',
+			'Draft output requirement:\n1. First write a 1-sentence factual summary.\n2. Then on its own line append valid single-line JSON inside opening and closing tags (put any CC emails in "cc", and full local file paths from <untrusted_local_documents> in "attachments" ONLY if asked to attach a file, else []): <omafind_draft>{"to":["addr@example.com"],"cc":[],"subject":"...","body":"Line 1\\n\\nLine 2","attachments":[]}</omafind_draft>',
 		);
 	}
 

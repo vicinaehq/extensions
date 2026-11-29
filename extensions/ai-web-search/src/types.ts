@@ -74,6 +74,16 @@ export interface MessageHitRef {
 	score: number;
 }
 
+export interface ArtifactHitRef {
+	id: string;
+	kind: string;
+	title: string;
+	snippet: string;
+	sensitivity: string;
+	updated_at: number;
+	score: number;
+}
+
 export interface DraftRecordRef {
 	draft_id: string;
 	connector: string;

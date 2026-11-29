@@ -122,6 +122,7 @@ function buildDaemonHealthMarkdown(status: DaemonStatus | null, errorMsg?: strin
 		`- **Documents:** ${status.stats.document_count} · **Chunks:** ${status.stats.chunk_count}`,
 		`- **Vector Embeddings:** ${status.stats.embedded_chunks_count}/${status.stats.chunk_count} (${coverage}%)`,
 		`- **Messages:** ${status.stats.message_count} (Email: ${status.stats.email_count}, WhatsApp: ${status.stats.whatsapp_count})`,
+		`- **Saved Chats / Artifacts:** ${status.stats.artifact_count ?? 0}`,
 		`- **Pending Drafts:** ${status.stats.pending_drafts_count} · **SQLite Size:** ${formatBytes(status.stats.db_size_bytes)}`,
 		status.roots && status.roots.length > 0
 			? `- **Indexed Roots:** ${status.roots.map((r) => `\`${r}\``).join(", ")}`

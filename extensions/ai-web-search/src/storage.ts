@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { environment } from "@vicinae/api";
+import { removeChatArtifact, syncChatArtifact } from "./daemon";
 import type { ChatThread, ConversationTurn } from "./types";
 
 const HISTORY_FILE = "chats.json";
@@ -115,21 +116,28 @@ function writeChatThreads(threads: ChatThread[]): void {
 }
 
 export function upsertChatThread(thread: ChatThread): ChatThread[] {
+	const compacted = compactThreadForStorage(thread);
 	const existing = loadChatThreads().filter((t) => t.id !== thread.id);
-	const next = [compactThreadForStorage(thread), ...existing]
+	const next = [compacted, ...existing]
 		.sort((a, b) => b.updatedAt - a.updatedAt)
 		.slice(0, MAX_THREADS);
 	writeChatThreads(next);
+	syncChatArtifact(compacted);
 	return next;
 }
 
 export function deleteChatThread(threadId: string): ChatThread[] {
 	const next = loadChatThreads().filter((t) => t.id !== threadId);
 	writeChatThreads(next);
+	removeChatArtifact(threadId);
 	return next;
 }
 
 export function clearChatThreads(): ChatThread[] {
+	const existing = loadChatThreads();
 	writeChatThreads([]);
+	for (const t of existing) {
+		removeChatArtifact(t.id);
+	}
 	return [];
 }

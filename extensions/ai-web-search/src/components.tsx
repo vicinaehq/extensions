@@ -118,6 +118,7 @@ export function EditDraftForm(props: {
 	const [ccText, setCcText] = useState(props.draft.cc.join(", "));
 	const [subject, setSubject] = useState(props.draft.subject);
 	const [body, setBody] = useState(props.draft.body);
+	const [attachments, setAttachments] = useState<string[]>(props.draft.attachments);
 	const [busy, setBusy] = useState(false);
 
 	const submit = async (sendNow: boolean) => {
@@ -151,6 +152,7 @@ export function EditDraftForm(props: {
 				cc,
 				subject: subject.trim(),
 				body,
+				attachments,
 			});
 			props.onSaved(updated);
 			if (sendNow) {
@@ -224,6 +226,14 @@ export function EditDraftForm(props: {
 				placeholder="Email message body..."
 				value={body}
 				onChange={setBody}
+			/>
+			<Form.FilePicker
+				id="attachments"
+				title="Attachments"
+				allowMultipleSelection
+				canChooseFiles
+				value={attachments}
+				onChange={setAttachments}
 			/>
 		</Form>
 	);

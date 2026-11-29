@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { Toast, closeMainWindow, showToast } from "@vicinae/api";
 import type {
+	ArtifactHitRef,
 	ChatThread,
 	DocumentHitRef,
 	DraftRecordRef,
@@ -18,6 +19,7 @@ const execFileAsync = promisify(execFile);
 export type DocumentHit = DocumentHitRef;
 export type MessageHit = MessageHitRef;
 export type DraftRecord = DraftRecordRef;
+export type ArtifactHit = ArtifactHitRef;
 
 export interface OllamaHealth {
 	enabled: boolean;
@@ -56,6 +58,7 @@ export interface DaemonStatus {
 		whatsapp_count: number;
 		pending_drafts_count: number;
 		embedded_chunks_count: number;
+		artifact_count?: number;
 		db_size_bytes: number;
 	};
 	roots?: string[];
@@ -65,6 +68,7 @@ export interface UnifiedQueryResponse {
 	docs: DocumentHit[];
 	messages: MessageHit[];
 	drafts: DraftRecord[];
+	artifacts: ArtifactHit[];
 	max_sensitivity: string;
 	ollama: OllamaHealth;
 }
@@ -127,6 +131,7 @@ export async function unifiedQuery(
 			docs?: DocumentHit[];
 			messages?: MessageHit[];
 			drafts?: DraftRecord[];
+			artifacts?: ArtifactHit[];
 			max_sensitivity?: string;
 			ollama?: OllamaHealth;
 		}>({ op: "unified_query", query, limit }, 4000);
@@ -135,6 +140,7 @@ export async function unifiedQuery(
 				docs: resp.docs ?? [],
 				messages: resp.messages ?? [],
 				drafts: resp.drafts ?? [],
+				artifacts: resp.artifacts ?? [],
 				max_sensitivity: resp.max_sensitivity ?? "workspace",
 				ollama: resp.ollama,
 			};
@@ -143,6 +149,41 @@ export async function unifiedQuery(
 		// Fallback silently if daemon offline
 	}
 	return null;
+}
+
+export function syncChatArtifact(thread: ChatThread): void {
+	const parts: string[] = [];
+	for (const t of thread.turns) {
+		if (t.query.trim()) parts.push(t.query.trim());
+		if (t.answer.trim()) parts.push(t.answer.trim());
+	}
+	if (parts.length === 0) return;
+	void sendIpcRequest<{ status: string }>(
+		{
+			op: "upsert_artifact",
+			id: `chat:${thread.id}`,
+			kind: "chat",
+			title: thread.title,
+			body_text: parts.join("\n\n").slice(0, 12_000),
+			updated_at: Math.floor(thread.updatedAt / 1000),
+			sensitivity: "workspace",
+		},
+		1200,
+	).catch(() => {
+		// Best-effort local index sync
+	});
+}
+
+export function removeChatArtifact(threadId: string): void {
+	void sendIpcRequest<{ status: string }>(
+		{
+			op: "delete_artifact",
+			id: `chat:${threadId}`,
+		},
+		1200,
+	).catch(() => {
+		// Best-effort cleanup
+	});
 }
 
 export async function deidentifyForWeb(
@@ -195,6 +236,7 @@ export async function updateDraft(params: {
 	cc?: string[];
 	subject: string;
 	body: string;
+	attachments?: string[];
 }): Promise<DraftRecord> {
 	const resp = await sendIpcRequest<{
 		status: string;
@@ -207,6 +249,7 @@ export async function updateDraft(params: {
 		cc: params.cc ?? [],
 		subject: params.subject,
 		body: params.body,
+		...(params.attachments !== undefined ? { attachments: params.attachments } : {}),
 	});
 	if (resp.status === "draft_updated" && resp.draft) {
 		return resp.draft;
