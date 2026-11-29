@@ -56,8 +56,7 @@ function formatSentTime(epochSec: number): string {
 function buildDocDetailMarkdown(hit: DocumentHit): string {
 	const displayPath = shortenHome(hit.path);
 	return [
-		`### ${hit.title}`,
-		`\`${displayPath}\``,
+		`**${hit.title}**  \n\`${displayPath}\``,
 		"---",
 		hit.snippet || "_No preview snippet available._",
 	].join("\n\n");
@@ -65,18 +64,17 @@ function buildDocDetailMarkdown(hit: DocumentHit): string {
 
 function buildMsgDetailMarkdown(msg: MessageHit): string {
 	const parts = [
-		`### ${msg.subject || "(No Subject)"}`,
-		`**From:** ${msg.sender}`,
-		`**Folder:** ${msg.chat_or_folder} · **Date:** ${formatSentTime(msg.sent_at)}`,
+		`**${msg.subject || "(No Subject)"}**`,
+		`From: ${msg.sender} · ${msg.chat_or_folder} · ${formatSentTime(msg.sent_at)}`,
 	];
 	if (msg.attachments.length > 0) {
-		parts.push(`**Attachments:** ${msg.attachments.join(", ")}`);
+		parts.push(`Attachments: ${msg.attachments.join(", ")}`);
 	}
 	parts.push("---", msg.snippet || "_Empty body._");
 	return parts.join("\n\n");
 }
 
-export default function SearchPersonalContextCommand(props: LaunchProps) {
+export default function SearchPersonalContextCommand(props: Partial<LaunchProps>) {
 	const [query, setQuery] = useState(props.fallbackText?.trim() ?? "");
 	const [scope, setScope] = useState("all");
 	const [docHits, setDocHits] = useState<DocumentHit[]>([]);

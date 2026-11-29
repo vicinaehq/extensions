@@ -28,19 +28,16 @@ function buildMailtoUrl(draft: DraftRecord): string {
 function buildDraftDetailMarkdown(entry: PendingApprovalEntry): string {
 	const { draft, challenge } = entry;
 	const lines = [
-		`### ${draft.subject || "(No Subject)"}`,
-		`**To:** ${draft.to.join(", ")}`,
+		`**${draft.subject || "(No Subject)"}**`,
+		`To: ${draft.to.join(", ")}${draft.cc.length > 0 ? `  \nCc: ${draft.cc.join(", ")}` : ""}`,
 	];
-	if (draft.cc.length > 0) {
-		lines.push(`**Cc:** ${draft.cc.join(", ")}`);
-	}
 	if (draft.attachments.length > 0) {
 		lines.push(
-			`**Attachments:** ${draft.attachments.map((a) => `\`${a}\``).join(", ")}`,
+			`Attachments: ${draft.attachments.map((a) => `\`${a}\``).join(", ")}`,
 		);
 	}
 	lines.push(
-		`**Status:** ${challenge ? "Awaiting confirmation to send" : "Pending draft"}`,
+		`Status: ${challenge ? "Awaiting confirmation to send" : "Pending draft"}`,
 		"---",
 		draft.body || "_Empty message body._",
 	);

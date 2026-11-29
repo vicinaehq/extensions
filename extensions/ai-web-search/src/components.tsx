@@ -95,7 +95,7 @@ function renderTurnBody(turn: ConversationTurn, draftStateOverride?: string): st
 			d.attachments.length > 0
 				? `  \n**Attachments:** ${d.attachments.join(", ")}`
 				: "";
-		return `${base}\n\n---\n### Email Draft · ${statusLabel}\n**To:** ${d.to.join(", ")}${d.cc.length > 0 ? `  \n**Cc:** ${d.cc.join(", ")}` : ""}${attLine}  \n**Subject:** ${d.subject}\n\n> ${d.body.split("\n").join("\n> ")}`;
+		return `${base}\n\n---\n\n**Email Draft · ${statusLabel}**\n\n**To:** ${d.to.join(", ")}${d.cc.length > 0 ? `  \n**Cc:** ${d.cc.join(", ")}` : ""}${attLine}  \n**Subject:** ${d.subject}\n\n> ${d.body.split("\n").join("\n> ")}`;
 	}
 	return base;
 }
@@ -238,7 +238,8 @@ export function formatThreadMarkdown(
 	const [latest, ...previous] = turns;
 	const sections: string[] = [];
 	if (!omitTopHeading) {
-		sections.push(`## ${latest.query}`);
+		const compactQuery = latest.query.replace(/\s+/g, " ").trim().replace(/\*/g, "\\*");
+		sections.push(`*${compactQuery}*`, "---");
 	}
 	sections.push(renderTurnBody(latest, draftStateOverride));
 
@@ -260,7 +261,8 @@ export function formatThreadMarkdown(
 	if (previous.length > 0) {
 		sections.push("---");
 		for (const turn of previous) {
-			sections.push(`**${turn.query}**\n\n${renderTurnBody(turn)}`);
+			const prevQuery = turn.query.replace(/\s+/g, " ").trim().replace(/\*/g, "\\*");
+			sections.push(`*${prevQuery}*\n\n${renderTurnBody(turn)}`);
 		}
 	}
 

@@ -1,14 +1,22 @@
 import { Action, ActionPanel, Color, Icon, type LaunchProps, List, Toast, showToast } from "@vicinae/api";
 import { useEffect, useRef, useState } from "react";
 import { prefersLocalOnly, warmOllamaModel } from "./api";
-import { ConversationDetailView, EditDraftForm, HistoryThreadItem } from "./components";
+import {
+	ChatHistoryView,
+	ConversationDetailView,
+	EditDraftForm,
+	HistoryThreadItem,
+} from "./components";
 import {
 	type DraftRecord,
 	type UnifiedQueryResponse,
 	resolveDraft,
 	unifiedQuery,
 } from "./daemon";
+import ReviewDraftsCommand from "./drafts";
 import { AdvancedMenu, handoffQuery } from "./observability";
+import SearchPersonalContextCommand from "./personal";
+import AskScreenCommand from "./screen";
 import { useChatController } from "./use-chat";
 
 function buildMailtoHref(draft: DraftRecord): string {
@@ -79,11 +87,18 @@ export default function AskWebCommand(props: LaunchProps) {
 					item.title.toLowerCase().includes(needle) ||
 					item.turns.some((t) => t.query.toLowerCase().includes(needle)),
 			)
-		: history;
+		: history.slice(0, 3);
 
 	const docs = unified?.docs ?? [];
 	const messages = unified?.messages ?? [];
 	const drafts = unified?.drafts ?? [];
+	const filteredDrafts = needle
+		? drafts.filter(
+				(d) =>
+					d.subject.toLowerCase().includes(needle) ||
+					d.to.some((addr) => addr.toLowerCase().includes(needle)),
+			)
+		: [];
 
 	const handleDraftDecision = async (draft: DraftRecord, approve: boolean) => {
 		const toast = await showToast({
@@ -134,12 +149,12 @@ export default function AskWebCommand(props: LaunchProps) {
 			navigationTitle="omafind"
 			searchText={directQuery}
 			onSearchTextChange={setDirectQuery}
-			searchBarPlaceholder="Ask anything, draft an email, or search chats..."
+			searchBarPlaceholder="Ask AI or navigate..."
 		>
 			<List.Item
 				id="submit-initial"
-				title={trimmed ? "Ask AI" : "Ask a question above..."}
-				subtitle={trimmed ? "Press Enter to answer" : "Searches web, files, and emails when needed"}
+				title="Ask AI"
+				subtitle={trimmed ? "Press Enter to answer" : undefined}
 				icon={{ source: Icon.Stars, tintColor: Color.Purple }}
 				actions={
 					<ActionPanel>
@@ -177,20 +192,93 @@ export default function AskWebCommand(props: LaunchProps) {
 				}
 			/>
 
-			{drafts.length > 0 && (
-				<List.Section title="Pending Email Drafts">
-					{drafts.map((d) => (
+			{!trimmed && (
+				<List.Section title="Menu">
+					<List.Item
+						id="nav-drafts"
+						title="Email Drafts"
+						icon={Icon.Envelope}
+						accessories={
+							drafts.length > 0
+								? [{ tag: { value: `${drafts.length} pending`, color: Color.Orange } }]
+								: []
+						}
+						actions={
+							<ActionPanel>
+								<Action.Push
+									title="Open Email Drafts"
+									icon={Icon.Envelope}
+									target={<ReviewDraftsCommand />}
+								/>
+								<AdvancedMenu observabilityProps={advancedObsProps} showAppLauncher />
+							</ActionPanel>
+						}
+					/>
+					<List.Item
+						id="nav-screen"
+						title="Ask Screen"
+						icon={Icon.Desktop}
+						actions={
+							<ActionPanel>
+								<Action.Push
+									title="Ask Screen"
+									icon={Icon.Desktop}
+									target={<AskScreenCommand />}
+								/>
+								<AdvancedMenu observabilityProps={advancedObsProps} showAppLauncher />
+							</ActionPanel>
+						}
+					/>
+					<List.Item
+						id="nav-personal"
+						title="Personal Context"
+						icon={Icon.MagnifyingGlass}
+						actions={
+							<ActionPanel>
+								<Action.Push
+									title="Search Personal Context"
+									icon={Icon.MagnifyingGlass}
+									target={<SearchPersonalContextCommand />}
+								/>
+								<AdvancedMenu observabilityProps={advancedObsProps} showAppLauncher />
+							</ActionPanel>
+						}
+					/>
+					<List.Item
+						id="nav-history"
+						title="Chat History"
+						icon={Icon.Clock}
+						accessories={history.length > 0 ? [{ text: String(history.length) }] : []}
+						actions={
+							<ActionPanel>
+								<Action.Push
+									title="Open Chat History"
+									icon={Icon.Clock}
+									target={
+										<ChatHistoryView
+											history={history}
+											onSelect={openThread}
+											onDelete={removeThread}
+											onClearAll={clearAllThreads}
+										/>
+									}
+								/>
+								<AdvancedMenu observabilityProps={advancedObsProps} showAppLauncher />
+							</ActionPanel>
+						}
+					/>
+				</List.Section>
+			)}
+
+			{filteredDrafts.length > 0 && (
+				<List.Section title="Matching Drafts">
+					{filteredDrafts.map((d) => (
 						<List.Item
 							key={d.draft_id}
 							id={`draft:${d.draft_id}`}
 							title={d.subject || "(No Subject)"}
 							subtitle={`To: ${d.to.join(", ")}`}
 							icon={{ source: Icon.Envelope, tintColor: Color.Orange }}
-							accessories={
-								d.status === "awaiting_ui"
-									? [{ tag: { value: "Confirm Send", color: Color.Orange } }]
-									: [{ text: "Draft" }]
-							}
 							actions={
 								<ActionPanel>
 									<Action.Push
@@ -238,7 +326,7 @@ export default function AskWebCommand(props: LaunchProps) {
 			)}
 
 			{filteredHistory.length > 0 && (
-				<List.Section title="Recent Chats">
+				<List.Section title="Recent">
 					{filteredHistory.map((item) => (
 						<HistoryThreadItem
 							key={item.id}

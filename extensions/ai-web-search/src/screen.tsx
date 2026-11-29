@@ -72,7 +72,7 @@ function buildContextPreviewMarkdown(ctx: ScreenContext | null): string {
 	return blocks.join("\n\n");
 }
 
-export default function AskScreenCommand(props: LaunchProps) {
+export default function AskScreenCommand(props: Partial<LaunchProps>) {
 	const initialQuery = props.fallbackText?.trim() ?? "";
 	const {
 		thread,
