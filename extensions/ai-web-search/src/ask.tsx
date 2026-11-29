@@ -1,7 +1,7 @@
 import { Action, ActionPanel, Color, Icon, type LaunchProps, List, Toast, showToast } from "@vicinae/api";
 import { homedir } from "node:os";
 import { useEffect, useRef, useState } from "react";
-import { isExplicitAiPrompt, prefersLocalOnly, warmOllamaModel } from "./api";
+import { warmOllamaModel } from "./api";
 import {
 	ChatHistoryView,
 	ConversationDetailView,
@@ -140,7 +140,6 @@ export default function AskWebCommand(props: LaunchProps) {
 		docs.length > 0 ||
 		messages.length > 0 ||
 		visibleHistory.length > 0;
-	const showAiFirst = Boolean(trimmed) && isExplicitAiPrompt(trimmed);
 
 	const handleDraftDecision = async (draft: DraftRecord, approve: boolean) => {
 		const toast = await showToast({
@@ -161,7 +160,7 @@ export default function AskWebCommand(props: LaunchProps) {
 		}
 	};
 
-	const submitUnified = (useWeb: boolean) => {
+	const submitUnified = (useWeb?: boolean) => {
 		if (!trimmed) return;
 		setDirectQuery("");
 		void runTurn(trimmed, "new", {
@@ -189,13 +188,19 @@ export default function AskWebCommand(props: LaunchProps) {
 			<Action
 				title="Ask AI"
 				icon={Icon.ArrowRight}
-				onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
+				onAction={() => submitUnified(undefined)}
 			/>
 			<Action
-				title={prefersLocalOnly(trimmed) ? "Include Web Results" : "Use Local Context Only"}
-				icon={prefersLocalOnly(trimmed) ? Icon.Globe01 : Icon.Lock}
+				title="Ask AI + Web Search"
+				icon={Icon.Globe01}
 				shortcut={{ modifiers: ["ctrl"], key: "return" }}
-				onAction={() => submitUnified(prefersLocalOnly(trimmed))}
+				onAction={() => submitUnified(true)}
+			/>
+			<Action
+				title="Ask Local Context Only"
+				icon={Icon.Lock}
+				shortcut={{ modifiers: ["ctrl", "shift"], key: "return" }}
+				onAction={() => submitUnified(false)}
 			/>
 			<Action.OpenInBrowser
 				title="Open in Google"
@@ -218,7 +223,7 @@ export default function AskWebCommand(props: LaunchProps) {
 		<List.Item
 			id="submit-initial"
 			title="Ask AI"
-			subtitle={hasSearchMatches ? "Process query with AI layer" : "Press Enter to answer"}
+			subtitle="Answer or process command using AI"
 			icon={{ source: Icon.Stars, tintColor: Color.Purple }}
 			actions={askActions}
 		/>
@@ -234,7 +239,6 @@ export default function AskWebCommand(props: LaunchProps) {
 			searchBarPlaceholder="Search local context or type a command & press Enter..."
 			actions={trimmed ? askActions : undefined}
 		>
-			{showAiFirst ? askAiRow : null}
 
 			{!trimmed && (
 				<List.Section title="Menu">
@@ -345,10 +349,10 @@ export default function AskWebCommand(props: LaunchProps) {
 										}
 									/>
 									<Action
-										title="Ask AI About Query"
+										title="Ask AI"
 										icon={Icon.Stars}
 										shortcut={{ modifiers: ["ctrl"], key: "return" }}
-										onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
+										onAction={() => submitUnified(undefined)}
 									/>
 									<Action
 										title="Send Draft As-Is"
@@ -396,7 +400,7 @@ export default function AskWebCommand(props: LaunchProps) {
 											title="Ask AI"
 											icon={Icon.Stars}
 											shortcut={{ modifiers: ["ctrl"], key: "return" }}
-											onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
+											onAction={() => submitUnified(undefined)}
 										/>
 										<Action.CopyToClipboard title="Copy Path" content={doc.path} />
 										<AdvancedMenu
@@ -447,7 +451,7 @@ export default function AskWebCommand(props: LaunchProps) {
 										title="Ask AI"
 										icon={Icon.ArrowRight}
 										shortcut={{ modifiers: ["ctrl"], key: "return" }}
-										onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
+										onAction={() => submitUnified(undefined)}
 									/>
 									<Action.CopyToClipboard title="Copy Snippet" content={msg.snippet} />
 									<AdvancedMenu
@@ -484,7 +488,7 @@ export default function AskWebCommand(props: LaunchProps) {
 											title="Ask AI"
 											icon={Icon.Stars}
 											shortcut={{ modifiers: ["ctrl"], key: "return" }}
-											onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
+											onAction={() => submitUnified(undefined)}
 										/>
 									) : null}
 									<AdvancedMenu
@@ -498,14 +502,14 @@ export default function AskWebCommand(props: LaunchProps) {
 				</List.Section>
 			)}
 
-			{trimmed && !showAiFirst && hasSearchMatches && (
+			{trimmed && hasSearchMatches && (
 				<List.Section title="AI">{askAiRow}</List.Section>
 			)}
 
-			{trimmed && !hasSearchMatches && !showAiFirst && (
+			{trimmed && !hasSearchMatches && (
 				<List.EmptyView
-					title="No matching local context"
-					description="Press Enter to ask AI"
+					title="Press Enter to ask AI"
+					description="No matching local context found"
 					icon={{ source: Icon.Stars, tintColor: Color.Purple }}
 					actions={askActions}
 				/>

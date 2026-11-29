@@ -825,10 +825,22 @@ export function ConversationDetailView(props: {
 						shortcut={{ modifiers: ["ctrl"], key: "r" }}
 						onAction={() =>
 							props.onRunTurn(latest.query, "regenerate", {
-								useWeb: hadWebSearch || !latest.screenContext,
+								useWeb: hadWebSearch ? true : undefined,
 							})
 						}
 					/>
+					{!hadWebSearch && (
+						<Action
+							title="Search Web Too"
+							icon={Icon.Globe01}
+							shortcut={{ modifiers: ["ctrl", "shift"], key: "w" }}
+							onAction={() =>
+								props.onRunTurn(latest.query, "regenerate", {
+									useWeb: true,
+								})
+							}
+						/>
+					)}
 					{isLoading ? (
 						<Action
 							title="Stop"

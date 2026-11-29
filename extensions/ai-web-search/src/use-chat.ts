@@ -10,12 +10,15 @@ import {
 	buildSynthesisPrompt,
 	buildTavilyQuery,
 	buildUserContextPrompt,
+	decideInitialWebRoute,
 	extractInlineDraftSuggestion,
+	extractWebSearchEscalation,
 	highestSensitivity,
 	prefersLocalOnly,
 	searchTavily,
 	streamOllamaSynthesis,
 	streamSynthesis,
+	stripTransientControlTags,
 	tryZeroLlmLookupAnswer,
 } from "./api";
 import {
@@ -49,6 +52,28 @@ import type {
 
 function makeId(prefix: string): string {
 	return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+async function resolvePublicTavilyQuery(params: {
+	query: string;
+	priorChronological: ConversationTurn[];
+	shouldDeidentify: boolean;
+	localDocs?: DocumentHitRef[];
+	localMessages?: MessageHitRef[];
+}): Promise<{ tavilyQuery: string; deidentifiedQuery?: string }> {
+	const baseQuery = buildTavilyQuery(params.query, params.priorChronological);
+	if (!params.shouldDeidentify) {
+		return { tavilyQuery: baseQuery };
+	}
+	const snippets = [
+		...(params.localDocs ?? []).slice(0, 3).map((d) => `${d.title}: ${d.snippet}`),
+		...(params.localMessages ?? []).slice(0, 3).map((m) => `${m.subject}: ${m.snippet}`),
+	];
+	const cleanPublic = await deidentifyForWeb(params.query, snippets);
+	if (cleanPublic) {
+		return { tavilyQuery: cleanPublic, deidentifiedQuery: cleanPublic };
+	}
+	return { tavilyQuery: baseQuery };
 }
 
 export function createTurn(
@@ -175,8 +200,7 @@ export function useChatController(options: {
 				turnOptions?.localMessages ??
 				(mode === "regenerate" || mode === "followup" ? prevLatest?.localMessages : undefined);
 
-			const useWeb =
-				turnOptions?.useWeb ?? (screenContext === undefined && !prefersLocalOnly(query));
+			const initialSearching = turnOptions?.useWeb ?? false;
 			let activeThread: ChatThread;
 			let priorChronological: ConversationTurn[] = [];
 			let turnId: string;
@@ -191,7 +215,7 @@ export function useChatController(options: {
 					...createTurn(query, screenContext, localDocs, localMessages),
 					id: turnId,
 				};
-				regenerated.phase = useWeb ? "searching" : "synthesizing";
+				regenerated.phase = initialSearching ? "searching" : "synthesizing";
 				activeThread = {
 					...current,
 					updatedAt: Date.now(),
@@ -200,7 +224,7 @@ export function useChatController(options: {
 			} else if (mode === "followup" && current) {
 				priorChronological = [...current.turns].reverse();
 				const nextTurn = createTurn(query, screenContext, localDocs, localMessages);
-				nextTurn.phase = useWeb ? "searching" : "synthesizing";
+				nextTurn.phase = initialSearching ? "searching" : "synthesizing";
 				turnId = nextTurn.id;
 				activeThread = {
 					...current,
@@ -214,7 +238,7 @@ export function useChatController(options: {
 						? "personal"
 						: "web";
 				activeThread = createThread(query, kind, screenContext, localDocs, localMessages);
-				activeThread.turns[0].phase = useWeb ? "searching" : "synthesizing";
+				activeThread.turns[0].phase = initialSearching ? "searching" : "synthesizing";
 				turnId = activeThread.turns[0].id;
 			}
 
@@ -226,6 +250,7 @@ export function useChatController(options: {
 				let retrievalMs: number | undefined;
 				let webSearchMs: number | undefined;
 				let deidentifiedQuery: string | undefined;
+				let hasArtifactEvidence = false;
 				let ollamaHealth = turnOptions?.ollama;
 				if (!screenContext && !localDocs && !localMessages && mode !== "followup") {
 					const uqT0 = performance.now();
@@ -235,6 +260,7 @@ export function useChatController(options: {
 					if (unified) {
 						if (unified.docs.length > 0) localDocs = unified.docs;
 						if (unified.messages.length > 0) localMessages = unified.messages;
+						hasArtifactEvidence = unified.artifacts.length > 0;
 						ollamaHealth = ollamaHealth ?? unified.ollama;
 						if (localDocs?.length || localMessages?.length) {
 							updateTurnById(
@@ -249,6 +275,18 @@ export function useChatController(options: {
 						}
 					}
 				}
+
+				const hasLocalEvidence = Boolean(
+					(localDocs && localDocs.length > 0) ||
+						(localMessages && localMessages.length > 0) ||
+						hasArtifactEvidence,
+				);
+				let useWeb = decideInitialWebRoute({
+					query,
+					hasLocalEvidence,
+					hasScreenContext: Boolean(screenContext),
+					explicitUseWeb: turnOptions?.useWeb,
+				});
 
 				const sensitivity = highestSensitivity(localDocs ?? [], localMessages ?? []);
 				const hasPrivateData = sensitivity === "private_local";
@@ -280,7 +318,7 @@ export function useChatController(options: {
 					return;
 				}
 
-				const routeMode: RouteMode =
+				let routeMode: RouteMode =
 					hasPrivateData && !turnOptions?.forceCloudConsent
 						? useWeb
 							? "hybrid"
@@ -304,21 +342,20 @@ export function useChatController(options: {
 
 				if (useWeb) {
 					const webT0 = performance.now();
-					let tavilyQuery = buildTavilyQuery(query, priorChronological);
-					if (routeMode === "hybrid") {
-						const snippets = [
-							...(localDocs ?? []).slice(0, 3).map((d) => `${d.title}: ${d.snippet}`),
-							...(localMessages ?? []).slice(0, 3).map((m) => `${m.subject}: ${m.snippet}`),
-						];
-						const cleanPublic = await deidentifyForWeb(query, snippets);
-						if (cleanPublic) {
-							tavilyQuery = cleanPublic;
-							deidentifiedQuery = cleanPublic;
-						}
+					const resolved = await resolvePublicTavilyQuery({
+						query,
+						priorChronological,
+						shouldDeidentify: routeMode === "hybrid",
+						localDocs,
+						localMessages,
+					});
+					if (controller.signal.aborted || !mountedRef.current) return;
+					if (resolved.deidentifiedQuery) {
+						deidentifiedQuery = resolved.deidentifiedQuery;
 					}
 
 					const fetched = await searchTavily(
-						tavilyQuery,
+						resolved.tavilyQuery,
 						prefs,
 						controller.signal,
 					);
@@ -388,51 +425,126 @@ export function useChatController(options: {
 							: "Vicinae AI";
 
 				let fullRawAnswer = "";
-				const synthT0 = performance.now();
 				let ttftMs: number | undefined;
-				const handleDelta = (batch: string) => {
-					if (ttftMs === undefined && batch.length > 0) {
-						ttftMs = Math.round(performance.now() - synthT0);
+				let synthesisMs = 0;
+
+				const runSynthesisPass = async (
+					passResults: TavilyResult[],
+					allowWebEscalation: boolean,
+				) => {
+					fullRawAnswer = "";
+					const synthT0 = performance.now();
+					let passTtft: number | undefined;
+					const handleDelta = (batch: string) => {
+						if (passTtft === undefined && batch.length > 0) {
+							passTtft = Math.round(performance.now() - synthT0);
+							if (ttftMs === undefined) ttftMs = passTtft;
+						}
+						fullRawAnswer += batch;
+						if (!controller.signal.aborted && mountedRef.current) {
+							const preview = stripTransientControlTags(fullRawAnswer);
+							updateTurnById(turnId, (t) => ({
+								...t,
+								answer: preview,
+							}));
+						}
+					};
+
+					if (isOllamaRoute && ollamaHealth) {
+						const userPrompt = buildUserContextPrompt(
+							query,
+							priorChronological,
+							passResults,
+							screenContext,
+							localDocs,
+							localMessages,
+							true,
+							allowWebEscalation,
+						);
+						await streamOllamaSynthesis(
+							userPrompt,
+							ollamaHealth.url,
+							ollamaHealth.chat_model,
+							handleDelta,
+							controller.signal,
+						);
+					} else {
+						const prompt = buildSynthesisPrompt(
+							query,
+							priorChronological,
+							passResults,
+							screenContext,
+							localDocs,
+							localMessages,
+							false,
+							allowWebEscalation,
+						);
+						await streamSynthesis(prompt, prefs, handleDelta, controller.signal);
 					}
-					fullRawAnswer += batch;
-					if (!controller.signal.aborted && mountedRef.current) {
-						updateTurnById(turnId, (t) => ({
-							...t,
-							answer: t.answer + batch,
-						}));
-					}
+					synthesisMs += Math.round(performance.now() - synthT0);
 				};
 
-				if (isOllamaRoute && ollamaHealth) {
-					const userPrompt = buildUserContextPrompt(
-						query,
-						priorChronological,
-						results,
-						screenContext,
-						localDocs,
-						localMessages,
-						true,
-					);
-					await streamOllamaSynthesis(
-						userPrompt,
-						ollamaHealth.url,
-						ollamaHealth.chat_model,
-						handleDelta,
-						controller.signal,
-					);
-				} else {
-					const prompt = buildSynthesisPrompt(
-						query,
-						priorChronological,
-						results,
-						screenContext,
-						localDocs,
-						localMessages,
-						false,
-					);
-					await streamSynthesis(prompt, prefs, handleDelta, controller.signal);
+				const canEscalateWeb =
+					!useWeb &&
+					!screenContext &&
+					!prefersLocalOnly(query) &&
+					turnOptions?.useWeb === undefined;
+
+				await runSynthesisPass(results, canEscalateWeb);
+
+				if (!controller.signal.aborted && mountedRef.current && canEscalateWeb) {
+					const escalated = extractWebSearchEscalation(fullRawAnswer);
+					let escalationQuery = escalated.webQuery;
+					const answeredMissingLocally =
+						/\bno matching (?:local )?item was found\b|\bdoes not (?:mention|contain)\b|\bno information about\b/i.test(
+							escalated.cleanAnswer,
+						);
+					if (!escalationQuery && answeredMissingLocally) {
+						const resolved = await resolvePublicTavilyQuery({
+							query,
+							priorChronological,
+							shouldDeidentify: hasPrivateData && !turnOptions?.forceCloudConsent,
+							localDocs,
+							localMessages,
+						});
+						if (controller.signal.aborted || !mountedRef.current) return;
+						if (resolved.tavilyQuery.trim().length >= 2) {
+							escalationQuery = resolved.tavilyQuery.trim();
+						}
+					}
+
+					if (escalationQuery) {
+						useWeb = true;
+						deidentifiedQuery = escalationQuery;
+						routeMode = hasPrivateData && !turnOptions?.forceCloudConsent ? "hybrid" : "cloud";
+						updateTurnById(turnId, (t) => ({
+							...t,
+							answer: "",
+							phase: "searching",
+							routeMode,
+							statusNote: `Escalated to Web Search (${escalationQuery})`,
+						}));
+						const webT0 = performance.now();
+						const fetched = await searchTavily(
+							escalationQuery,
+							prefs,
+							controller.signal,
+						);
+						webSearchMs = Math.round(performance.now() - webT0);
+						if (controller.signal.aborted || !mountedRef.current) return;
+						results = fetched.results;
+						images = fetched.images;
+						updateTurnById(turnId, (t) => ({
+							...t,
+							results,
+							images,
+							phase: "synthesizing",
+						}));
+						await runSynthesisPass(results, false);
+					} else if (escalated.cleanAnswer !== fullRawAnswer) {
+						fullRawAnswer = escalated.cleanAnswer;
+					}
 				}
-				const synthesisMs = Math.round(performance.now() - synthT0);
 
 				if (!controller.signal.aborted && mountedRef.current) {
 					const parsedDraft = extractInlineDraftSuggestion(fullRawAnswer);
