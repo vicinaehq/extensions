@@ -17,6 +17,7 @@ import {
 	type DraftRecord,
 	type UnifiedQueryResponse,
 	launchAgyHandoff,
+	openAppLauncher,
 	resolveDraft,
 	unifiedQuery,
 } from "./daemon";
@@ -190,6 +191,12 @@ export default function AskWebCommand(props: LaunchProps) {
 								url={`https://www.google.com/search?q=${encodeURIComponent(trimmed)}`}
 							/>
 						)}
+						<Action
+							title="Open App Launcher (SUPER+ALT+Q)"
+							icon={Icon.AppWindowGrid3x3}
+							shortcut={{ modifiers: ["ctrl"], key: "l" }}
+							onAction={() => void openAppLauncher()}
+						/>
 						<Action title="Preferences" onAction={openExtensionPreferences} />
 					</ActionPanel>
 				}

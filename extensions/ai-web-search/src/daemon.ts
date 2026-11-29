@@ -426,3 +426,15 @@ export async function launchAgyHandoff(params: {
 		});
 	}
 }
+
+export async function openAppLauncher(): Promise<void> {
+	try {
+		await execFileAsync("vicinae", ["open"], { timeout: 3000 });
+	} catch (err) {
+		await showToast({
+			style: Toast.Style.Failure,
+			title: "Failed Opening Launcher",
+			message: err instanceof Error ? err.message : String(err),
+		});
+	}
+}
