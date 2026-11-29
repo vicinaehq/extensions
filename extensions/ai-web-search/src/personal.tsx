@@ -7,9 +7,11 @@ import {
 	List,
 	Toast,
 	showToast,
+	useNavigation,
 } from "@vicinae/api";
 import { homedir } from "node:os";
 import { useCallback, useEffect, useState } from "react";
+import { MessageThreadView, formatRelativeTime } from "./components";
 import {
 	type DocumentHit,
 	type MessageHit,
@@ -74,9 +76,15 @@ function buildMsgDetailMarkdown(msg: MessageHit): string {
 	return parts.join("\n\n");
 }
 
-export default function SearchPersonalContextCommand(props: Partial<LaunchProps>) {
+export default function SearchPersonalContextCommand(
+	props: Partial<LaunchProps> & {
+		initialScope?: string;
+		onAskAboutMessage?: (msg: MessageHit, prompt: string) => void;
+	},
+) {
+	const { pop } = useNavigation();
 	const [query, setQuery] = useState(props.fallbackText?.trim() ?? "");
-	const [scope, setScope] = useState("all");
+	const [scope, setScope] = useState(props.initialScope ?? "all");
 	const [docHits, setDocHits] = useState<DocumentHit[]>([]);
 	const [msgHits, setMsgHits] = useState<MessageHit[]>([]);
 	const [loading, setLoading] = useState(true);
@@ -186,7 +194,13 @@ export default function SearchPersonalContextCommand(props: Partial<LaunchProps>
 			isLoading={loading}
 			searchText={query}
 			onSearchTextChange={setQuery}
-			searchBarPlaceholder="Search files, PDFs, notes, and emails..."
+			searchBarPlaceholder={
+				scope === "whatsapp"
+					? "Search WhatsApp messages, contacts & groups..."
+					: scope === "email"
+						? "Search synced emails & archive..."
+						: "Search files, PDFs, notes, emails & WhatsApp..."
+			}
 			searchBarAccessory={
 				<List.Dropdown tooltip="Filter source" value={scope} onChange={setScope}>
 					{SCOPE_FILTERS.map((f) => (
@@ -234,41 +248,85 @@ export default function SearchPersonalContextCommand(props: Partial<LaunchProps>
 
 			{msgHits.length > 0 && (
 				<List.Section title="Email & WhatsApp">
-					{msgHits.map((msg) => (
-						<List.Item
-							key={msg.id}
-							id={`msg:${msg.id}`}
-							title={msg.subject || msg.chat_or_folder || "(Message)"}
-							icon={{
-								source: msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope,
-								tintColor: Color.Green,
-							}}
-							detail={<List.Item.Detail markdown={buildMsgDetailMarkdown(msg)} />}
-							actions={
-								<ActionPanel>
-									<Action.CopyToClipboard title="Copy Snippet" content={msg.snippet} />
-									<AdvancedMenu
-										observabilityProps={{ ...obsProps, messages: [msg] }}
-										onReindex={() => void handleReindex()}
-										onSyncEmail={() => void handleSyncEmail()}
-										onAskHandoff={() =>
-											void handoffQuery(
-												query.trim() ||
-													`Inspect thread ${msg.thread_id} ("${msg.subject}")`,
-												{ messages: [msg] },
-											)
-										}
-										extraItems={
-											<Action.CopyToClipboard
-												title="Copy Thread ID"
-												content={msg.thread_id}
+					{msgHits.map((msg) => {
+						const singleLinePreview = msg.snippet.replace(/\s+/g, " ").trim().slice(0, 72);
+						return (
+							<List.Item
+								key={msg.id}
+								id={`msg:${msg.id}`}
+								title={msg.subject || msg.chat_or_folder || "(Message)"}
+								subtitle={
+									msg.connector === "whatsapp"
+										? `${msg.sender}${singleLinePreview ? ` · ${singleLinePreview}` : ""}`
+										: msg.sender
+								}
+								accessories={
+									msg.sent_at
+										? [{ text: formatRelativeTime(msg.sent_at * 1000) }]
+										: []
+								}
+								icon={{
+									source: msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope,
+									tintColor: Color.Green,
+								}}
+								detail={<List.Item.Detail markdown={buildMsgDetailMarkdown(msg)} />}
+								actions={
+									<ActionPanel>
+										<Action.Push
+											title="Open Chat Thread"
+											icon={msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope}
+											target={
+												<MessageThreadView
+													message={msg}
+													onAskAboutMessage={
+														props.onAskAboutMessage
+															? (targetMsg, prompt) => {
+																	pop();
+																	props.onAskAboutMessage?.(targetMsg, prompt);
+																}
+															: undefined
+													}
+												/>
+											}
+										/>
+										{props.onAskAboutMessage && (
+											<Action
+												title="Ask AI About Message"
+												icon={Icon.Stars}
+												shortcut={{ modifiers: ["ctrl"], key: "return" }}
+												onAction={() => {
+													const q =
+														query.trim() ||
+														`Summarize this ${msg.connector === "whatsapp" ? "WhatsApp chat" : "email"} from ${msg.sender}`;
+													pop();
+													props.onAskAboutMessage?.(msg, q);
+												}}
 											/>
-										}
-									/>
-								</ActionPanel>
-							}
-						/>
-					))}
+										)}
+										<Action.CopyToClipboard title="Copy Snippet" content={msg.snippet} />
+										<AdvancedMenu
+											observabilityProps={{ ...obsProps, messages: [msg] }}
+											onReindex={() => void handleReindex()}
+											onSyncEmail={() => void handleSyncEmail()}
+											onAskHandoff={() =>
+												void handoffQuery(
+													query.trim() ||
+														`Inspect thread ${msg.thread_id} ("${msg.subject || msg.chat_or_folder}")`,
+													{ messages: [msg] },
+												)
+											}
+											extraItems={
+												<Action.CopyToClipboard
+													title="Copy Thread ID"
+													content={msg.thread_id}
+												/>
+											}
+										/>
+									</ActionPanel>
+								}
+							/>
+						);
+					})}
 				</List.Section>
 			)}
 

@@ -7,6 +7,7 @@ import {
 	ConversationDetailView,
 	EditDraftForm,
 	HistoryThreadItem,
+	MessageThreadView,
 	formatRelativeTime,
 } from "./components";
 import {
@@ -286,7 +287,43 @@ export default function AskWebCommand(props: LaunchProps) {
 								<Action.Push
 									title="Search Personal Context"
 									icon={Icon.MagnifyingGlass}
-									target={<SearchPersonalContextCommand />}
+									target={
+										<SearchPersonalContextCommand
+											onAskAboutMessage={(msg, q) =>
+												void runTurn(q, "new", {
+													useWeb: false,
+													localMessages: [msg],
+													ollama: unified?.ollama,
+												})
+											}
+										/>
+									}
+								/>
+								<AdvancedMenu observabilityProps={advancedObsProps} showAppLauncher />
+							</ActionPanel>
+						}
+					/>
+					<List.Item
+						id="nav-whatsapp"
+						title="WhatsApp Chats"
+						icon={{ source: Icon.SpeechBubble, tintColor: Color.Green }}
+						actions={
+							<ActionPanel>
+								<Action.Push
+									title="Browse WhatsApp Chats"
+									icon={Icon.SpeechBubble}
+									target={
+										<SearchPersonalContextCommand
+											initialScope="whatsapp"
+											onAskAboutMessage={(msg, q) =>
+												void runTurn(q, "new", {
+													useWeb: false,
+													localMessages: [msg],
+													ollama: unified?.ollama,
+												})
+											}
+										/>
+									}
 								/>
 								<AdvancedMenu observabilityProps={advancedObsProps} showAppLauncher />
 							</ActionPanel>
@@ -417,57 +454,78 @@ export default function AskWebCommand(props: LaunchProps) {
 							/>
 						);
 					})}
-					{messages.slice(0, 4).map((msg) => (
-						<List.Item
-							key={msg.id}
-							id={`msg:${msg.id}`}
-							title={msg.subject || msg.chat_or_folder}
-							subtitle={msg.sender}
-							icon={{
-								source: msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope,
-								tintColor: Color.Green,
-							}}
-							accessories={
-								msg.sent_at
-									? [{ text: formatRelativeTime(msg.sent_at * 1000) }]
-									: []
-							}
-							actions={
-								<ActionPanel>
-									<Action
-										title="Ask AI About Message"
-										icon={Icon.Stars}
-										onAction={() => {
-											const q = trimmed || `Summarize this message from ${msg.sender}`;
-											setDirectQuery("");
-											void runTurn(q, "new", {
-												useWeb: false,
-												localMessages: [msg],
-												ollama: unified?.ollama,
-											});
-										}}
-									/>
-									<Action
-										title="Ask AI"
-										icon={Icon.ArrowRight}
-										shortcut={{ modifiers: ["ctrl"], key: "return" }}
-										onAction={() => submitUnified(undefined)}
-									/>
-									<Action.CopyToClipboard title="Copy Snippet" content={msg.snippet} />
-									<AdvancedMenu
-										observabilityProps={{ ...advancedObsProps, messages: [msg] }}
-										showAppLauncher
-										onAskHandoff={() =>
-											void handoffQuery(
-												trimmed || `Inspect message "${msg.subject}"`,
-												{ messages: [msg] },
-											)
-										}
-									/>
-								</ActionPanel>
-							}
-						/>
-					))}
+					{messages.slice(0, 4).map((msg) => {
+						const preview = msg.snippet.replace(/\s+/g, " ").trim().slice(0, 64);
+						return (
+							<List.Item
+								key={msg.id}
+								id={`msg:${msg.id}`}
+								title={msg.subject || msg.chat_or_folder}
+								subtitle={`${msg.sender}${preview ? ` · ${preview}` : ""}`}
+								icon={{
+									source: msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope,
+									tintColor: Color.Green,
+								}}
+								accessories={
+									msg.sent_at
+										? [{ text: formatRelativeTime(msg.sent_at * 1000) }]
+										: []
+								}
+								actions={
+									<ActionPanel>
+										<Action.Push
+											title="Open Chat Thread"
+											icon={msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope}
+											target={
+												<MessageThreadView
+													message={msg}
+													onAskAboutMessage={(targetMsg, q) => {
+														setDirectQuery("");
+														void runTurn(q, "new", {
+															useWeb: false,
+															localMessages: [targetMsg],
+															ollama: unified?.ollama,
+														});
+													}}
+												/>
+											}
+										/>
+										<Action
+											title="Ask AI About Message"
+											icon={Icon.Stars}
+											shortcut={{ modifiers: ["ctrl", "shift"], key: "a" }}
+											onAction={() => {
+												const q = trimmed || `Summarize this message from ${msg.sender}`;
+												setDirectQuery("");
+												void runTurn(q, "new", {
+													useWeb: false,
+													localMessages: [msg],
+													ollama: unified?.ollama,
+												});
+											}}
+										/>
+										<Action
+											title="Ask AI"
+											icon={Icon.ArrowRight}
+											shortcut={{ modifiers: ["ctrl"], key: "return" }}
+											onAction={() => submitUnified(undefined)}
+										/>
+										<Action.CopyToClipboard title="Copy Snippet" content={msg.snippet} />
+										<AdvancedMenu
+											observabilityProps={{ ...advancedObsProps, messages: [msg] }}
+											showAppLauncher
+											onAskHandoff={() =>
+												void handoffQuery(
+													trimmed || `Inspect message "${msg.subject || msg.chat_or_folder}"`,
+													{ messages: [msg] },
+												)
+											}
+										/>
+									</ActionPanel>
+								}
+							/>
+						);
+					})}
 				</List.Section>
 			)}
 

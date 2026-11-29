@@ -21,6 +21,20 @@ export type MessageHit = MessageHitRef;
 export type DraftRecord = DraftRecordRef;
 export type ArtifactHit = ArtifactHitRef;
 
+export interface MessageRecord {
+	id: string;
+	connector: string;
+	chat_or_folder: string;
+	thread_id: string;
+	sender: string;
+	recipients: string[];
+	subject: string;
+	sent_at: number;
+	sensitivity: string;
+	body_text: string;
+	attachments: string[];
+}
+
 export interface OllamaHealth {
 	enabled: boolean;
 	url: string;
@@ -320,6 +334,32 @@ export async function searchPersonalMessages(
 		});
 		if (resp.status === "message_results" && Array.isArray(resp.hits)) {
 			return resp.hits;
+		}
+	} catch {
+		// Ignore when daemon offline
+	}
+	return [];
+}
+
+export async function getThreadMessages(
+	threadId: string,
+	maxMessages = 40,
+): Promise<MessageRecord[]> {
+	try {
+		const resp = await sendIpcRequest<{
+			status: string;
+			messages?: MessageRecord[];
+		}>(
+			{
+				op: "get_thread",
+				thread_id: threadId,
+				allow_private: true,
+				max_messages: maxMessages,
+			},
+			2500,
+		);
+		if (resp.status === "thread_messages" && Array.isArray(resp.messages)) {
+			return resp.messages;
 		}
 	} catch {
 		// Ignore when daemon offline

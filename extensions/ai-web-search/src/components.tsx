@@ -15,7 +15,13 @@ import {
 import type React from "react";
 import { useEffect, useState } from "react";
 import { extractDomain } from "./api";
-import { resolveDraft, updateDraft } from "./daemon";
+import {
+	type MessageHit,
+	type MessageRecord,
+	getThreadMessages,
+	resolveDraft,
+	updateDraft,
+} from "./daemon";
 import { AdvancedMenu, handoffQuery } from "./observability";
 import { getHistoryFilePath } from "./storage";
 import type {
@@ -880,6 +886,113 @@ export function ConversationDetailView(props: {
 								title="Open in Google"
 								url={`https://www.google.com/search?q=${encodeURIComponent(latest.query)}`}
 							/>
+						}
+					/>
+				</ActionPanel>
+			}
+		/>
+	);
+}
+
+export function MessageThreadView(props: {
+	message: MessageHit;
+	onAskAboutMessage?: (msg: MessageHit, prompt: string) => void;
+}) {
+	const { pop } = useNavigation();
+	const [records, setRecords] = useState<MessageRecord[] | null>(null);
+	const [loading, setLoading] = useState(true);
+
+	const loadThread = async () => {
+		setLoading(true);
+		const rows = await getThreadMessages(props.message.thread_id, 50);
+		setRecords(rows);
+		setLoading(false);
+	};
+
+	useEffect(() => {
+		let active = true;
+		void getThreadMessages(props.message.thread_id, 50).then((rows) => {
+			if (active) {
+				setRecords(rows);
+				setLoading(false);
+			}
+		});
+		return () => {
+			active = false;
+		};
+	}, [props.message.thread_id]);
+
+	const title =
+		props.message.subject ||
+		props.message.chat_or_folder ||
+		(props.message.connector === "whatsapp" ? "WhatsApp Chat" : "Email Thread");
+	const sourceLabel = props.message.connector === "whatsapp" ? "WhatsApp" : "Email";
+
+	const markdown = (() => {
+		if (loading && !records) {
+			return `### ${title}\n\n_Loading encrypted ${sourceLabel} messages..._`;
+		}
+		const items = records && records.length > 0 ? records : null;
+		if (!items) {
+			return [
+				`### ${title}`,
+				`**${props.message.sender}** · ${props.message.chat_or_folder}`,
+				"---",
+				props.message.snippet || "_No messages found in thread._",
+			].join("\n\n");
+		}
+		const blocks = items.map((m) => {
+			const when = m.sent_at
+				? `${new Date(m.sent_at * 1000).toLocaleString()} (${formatRelativeTime(m.sent_at * 1000)})`
+				: "";
+			const subj = m.subject && m.subject !== title ? `\n*Subject: ${m.subject}*` : "";
+			const atts = m.attachments.length > 0 ? `\n*Attachments: ${m.attachments.join(", ")}*` : "";
+			return `**${m.sender}**${when ? ` · *${when}*` : ""}${subj}${atts}\n\n${m.body_text || "_Empty message._"}`;
+		});
+		return [`### ${title} (${sourceLabel})`, ...blocks].join("\n\n---\n\n");
+	})();
+
+	const transcript = (records ?? [])
+		.map((m) => `[${m.sent_at ? new Date(m.sent_at * 1000).toLocaleString() : ""}] ${m.sender}: ${m.body_text}`)
+		.join("\n\n");
+
+	return (
+		<Detail
+			isLoading={loading}
+			navigationTitle={title}
+			markdown={markdown}
+			actions={
+				<ActionPanel>
+					{props.onAskAboutMessage && (
+						<Action
+							title="Ask AI About Thread"
+							icon={Icon.Stars}
+							onAction={() => {
+								const cb = props.onAskAboutMessage;
+								pop();
+								cb?.(props.message, `Summarize this ${sourceLabel} conversation with ${title}`);
+							}}
+						/>
+					)}
+					<Action.CopyToClipboard
+						title="Copy Thread Transcript"
+						content={transcript || props.message.snippet}
+					/>
+					<Action
+						title="Refresh Thread"
+						icon={Icon.ArrowClockwise}
+						shortcut={{ modifiers: ["ctrl"], key: "r" }}
+						onAction={() => void loadThread()}
+					/>
+					<AdvancedMenu
+						observabilityProps={{
+							title: `Observability · ${sourceLabel} Thread`,
+							messages: [props.message],
+						}}
+						onAskHandoff={() =>
+							void handoffQuery(`Inspect ${sourceLabel} thread "${title}"`, {
+								messages: [props.message],
+							})
 						}
 					/>
 				</ActionPanel>
