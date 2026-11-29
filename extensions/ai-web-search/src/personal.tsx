@@ -10,7 +10,7 @@ import {
 	useNavigation,
 } from "@vicinae/api";
 import { homedir } from "node:os";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	MessageThreadView,
 	formatRelativeTime,
@@ -23,6 +23,7 @@ import {
 	type MessageHit,
 	searchPersonalDocuments,
 	searchPersonalMessages,
+	subscribeDaemonUpdates,
 	triggerEmailSync,
 	triggerReindex,
 } from "./daemon";
@@ -136,25 +137,31 @@ export default function SearchPersonalContextCommand(
 						? ["pdf"]
 						: undefined;
 
-			const needsArchiveFilter =
-				activeScope === "whatsapp_active" ||
-				activeScope === "whatsapp_archived" ||
-				activeScope === "email_archived";
-			const msgLimit = needsArchiveFilter ? 50 : isWaScope || isEmailScope ? 30 : 15;
+			const archivedFilter =
+				activeScope === "whatsapp_archived" || activeScope === "email_archived"
+					? true
+					: activeScope === "whatsapp_active"
+						? false
+						: undefined;
+			const msgLimit = archivedFilter !== undefined ? 50 : isWaScope || isEmailScope ? 40 : 15;
 
 			const [docsRes, msgsRes] = await Promise.all([
 				wantDocs
 					? searchPersonalDocuments(q, { pathPrefix, fileTypes, limit: 20 })
 					: Promise.resolve([]),
 				wantMsgs
-					? searchPersonalMessages(q, { connector: msgConnector, limit: msgLimit })
+					? searchPersonalMessages(q, {
+							connector: msgConnector,
+							archived: archivedFilter,
+							limit: msgLimit,
+						})
 					: Promise.resolve([]),
 			]);
 			const filteredMsgs = msgsRes.filter((m) => {
-				if (activeScope === "whatsapp_archived" || activeScope === "email_archived") {
+				if (archivedFilter === true) {
 					return isMessageArchived(m);
 				}
-				if (activeScope === "whatsapp_active") {
+				if (archivedFilter === false) {
 					return !isMessageArchived(m);
 				}
 				return true;
@@ -170,12 +177,22 @@ export default function SearchPersonalContextCommand(
 		}
 	}, []);
 
+	const latestSearchRef = useRef({ query, scope });
+	latestSearchRef.current = { query, scope };
+
 	useEffect(() => {
 		const timer = setTimeout(() => {
 			void runSearch(query, scope);
 		}, 80);
 		return () => clearTimeout(timer);
 	}, [query, scope, runSearch]);
+
+	useEffect(() => {
+		return subscribeDaemonUpdates(() => {
+			const { query: q, scope: s } = latestSearchRef.current;
+			void runSearch(q, s);
+		});
+	}, [runSearch]);
 
 	const handleReindex = async () => {
 		const toast = await showToast({

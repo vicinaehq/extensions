@@ -93,15 +93,37 @@ function getSocketPath(): string {
 	return join(runtime, "omafind.sock");
 }
 
-function sendIpcRequest<T>(payload: Record<string, unknown>, timeoutMs = 2000): Promise<T> {
+function sendIpcRequest<T>(
+	payload: Record<string, unknown>,
+	timeoutMs = 2000,
+	signal?: AbortSignal,
+): Promise<T> {
 	return new Promise((resolve, reject) => {
+		if (signal?.aborted) {
+			reject(new Error("aborted"));
+			return;
+		}
 		const sock = net.createConnection(getSocketPath());
 		let buf = "";
 		let settled = false;
 
+		const cleanup = () => {
+			signal?.removeEventListener("abort", onAbort);
+		};
+		const onAbort = () => {
+			if (!settled) {
+				settled = true;
+				clearTimeout(timer);
+				sock.destroy();
+				reject(new Error("aborted"));
+			}
+		};
+		signal?.addEventListener("abort", onAbort, { once: true });
+
 		const timer = setTimeout(() => {
 			if (!settled) {
 				settled = true;
+				cleanup();
 				sock.destroy();
 				reject(new Error("omafind-d IPC timeout"));
 			}
@@ -117,6 +139,7 @@ function sendIpcRequest<T>(payload: Record<string, unknown>, timeoutMs = 2000): 
 			if (nl !== -1 && !settled) {
 				settled = true;
 				clearTimeout(timer);
+				cleanup();
 				sock.end();
 				try {
 					resolve(JSON.parse(buf.slice(0, nl)) as T);
@@ -130,6 +153,7 @@ function sendIpcRequest<T>(payload: Record<string, unknown>, timeoutMs = 2000): 
 			if (!settled) {
 				settled = true;
 				clearTimeout(timer);
+				cleanup();
 				reject(err);
 			}
 		});
@@ -318,7 +342,7 @@ export async function searchPersonalDocuments(
 
 export async function searchPersonalMessages(
 	query: string,
-	options?: { connector?: string; limit?: number },
+	options?: { connector?: string; archived?: boolean; limit?: number },
 ): Promise<MessageHit[]> {
 	try {
 		const resp = await sendIpcRequest<{
@@ -330,6 +354,7 @@ export async function searchPersonalMessages(
 			connector: options?.connector ?? null,
 			sender: null,
 			since_ts: null,
+			archived: options?.archived ?? null,
 			allow_private: true,
 			limit: options?.limit ?? 20,
 		});
@@ -342,14 +367,20 @@ export async function searchPersonalMessages(
 	return [];
 }
 
-export async function getThreadMessages(
+export interface ThreadPage {
+	messages: MessageRecord[];
+	totalCount: number | null;
+}
+
+export async function getThreadPage(
 	threadId: string,
-	maxMessages = 40,
-): Promise<MessageRecord[]> {
+	maxMessages = 150,
+): Promise<ThreadPage> {
 	try {
 		const resp = await sendIpcRequest<{
 			status: string;
 			messages?: MessageRecord[];
+			total_count?: number | null;
 		}>(
 			{
 				op: "get_thread",
@@ -357,15 +388,76 @@ export async function getThreadMessages(
 				allow_private: true,
 				max_messages: maxMessages,
 			},
-			2500,
+			3000,
 		);
 		if (resp.status === "thread_messages" && Array.isArray(resp.messages)) {
-			return resp.messages;
+			return {
+				messages: resp.messages,
+				totalCount: typeof resp.total_count === "number" ? resp.total_count : null,
+			};
 		}
 	} catch {
 		// Ignore when daemon offline
 	}
-	return [];
+	return { messages: [], totalCount: null };
+}
+
+export async function getThreadMessages(
+	threadId: string,
+	maxMessages = 150,
+): Promise<MessageRecord[]> {
+	const page = await getThreadPage(threadId, maxMessages);
+	return page.messages;
+}
+
+/**
+ * Long-polls `omafind-d`'s watch channel (`WaitForUpdate`) with zero busy-polling so open views
+ * refresh the instant WhatsApp WebSocket or IMAP IDLE pushes new messages or archive updates.
+ */
+export function subscribeDaemonUpdates(onUpdate: (kind: string) => void): () => void {
+	const ac = new AbortController();
+	let active = true;
+
+	void (async () => {
+		let seq = 0;
+		while (active && !ac.signal.aborted) {
+			try {
+				const timeoutMs = seq === 0 ? 1000 : 25_000;
+				const resp = await sendIpcRequest<{
+					status: string;
+					seq?: number;
+					changed?: boolean;
+					kind?: string;
+				}>(
+					{
+						op: "wait_for_update",
+						since_seq: seq,
+						timeout_ms: timeoutMs,
+					},
+					timeoutMs + 3000,
+					ac.signal,
+				);
+				if (!active || ac.signal.aborted) break;
+				if (resp.status === "update_notification" && typeof resp.seq === "number") {
+					const prev = seq;
+					seq = resp.seq;
+					if (prev > 0 && resp.changed && resp.kind) {
+						onUpdate(resp.kind);
+					}
+				} else {
+					await new Promise((r) => setTimeout(r, 3000));
+				}
+			} catch {
+				if (!active || ac.signal.aborted) break;
+				await new Promise((r) => setTimeout(r, 3000));
+			}
+		}
+	})();
+
+	return () => {
+		active = false;
+		ac.abort();
+	};
 }
 
 export async function listPendingApprovals(): Promise<PendingApprovalEntry[]> {

@@ -18,8 +18,9 @@ import { extractDomain } from "./api";
 import {
 	type MessageHit,
 	type MessageRecord,
-	getThreadMessages,
+	getThreadPage,
 	resolveDraft,
+	subscribeDaemonUpdates,
 	updateDraft,
 } from "./daemon";
 import { AdvancedMenu, handoffQuery } from "./observability";
@@ -971,28 +972,45 @@ export function MessageThreadView(props: {
 }) {
 	const { pop } = useNavigation();
 	const [records, setRecords] = useState<MessageRecord[] | null>(null);
+	const [totalCount, setTotalCount] = useState<number | null>(null);
+	const [maxMessages, setMaxMessages] = useState(150);
 	const [loading, setLoading] = useState(true);
 	const [newestFirst, setNewestFirst] = useState(true);
 
-	const loadThread = async () => {
+	const loadThread = async (limitOverride?: number) => {
+		const limit = limitOverride ?? maxMessages;
 		setLoading(true);
-		const rows = await getThreadMessages(props.message.thread_id, 50);
-		setRecords(rows);
+		const page = await getThreadPage(props.message.thread_id, limit);
+		setRecords(page.messages);
+		setTotalCount(page.totalCount);
 		setLoading(false);
 	};
 
 	useEffect(() => {
 		let active = true;
-		void getThreadMessages(props.message.thread_id, 50).then((rows) => {
+		setLoading(true);
+		void getThreadPage(props.message.thread_id, maxMessages).then((page) => {
 			if (active) {
-				setRecords(rows);
+				setRecords(page.messages);
+				setTotalCount(page.totalCount);
 				setLoading(false);
 			}
 		});
 		return () => {
 			active = false;
 		};
-	}, [props.message.thread_id]);
+	}, [props.message.thread_id, maxMessages]);
+
+	useEffect(() => {
+		return subscribeDaemonUpdates((kind) => {
+			if (kind.startsWith("whatsapp") || kind === "email") {
+				void getThreadPage(props.message.thread_id, maxMessages).then((page) => {
+					setRecords(page.messages);
+					setTotalCount(page.totalCount);
+				});
+			}
+		});
+	}, [props.message.thread_id, maxMessages]);
 
 	const title =
 		props.message.subject ||
@@ -1016,6 +1034,14 @@ export function MessageThreadView(props: {
 			: records
 		: null;
 
+	const hasMore =
+		orderedRecords !== null &&
+		maxMessages < 2000 &&
+		(totalCount !== null
+			? totalCount > orderedRecords.length
+			: orderedRecords.length >= maxMessages);
+	const nextLimit = maxMessages < 500 ? 500 : 2000;
+
 	const markdown = (() => {
 		if (loading && !orderedRecords) {
 			return `### ${title}\n${sourceLabel} · ${statusBadge}\n\n_Loading encrypted ${sourceLabel} messages..._`;
@@ -1037,8 +1063,12 @@ export function MessageThreadView(props: {
 			return `**${m.sender}**${when ? ` · *${when}*` : ""}${subj}${atts}\n\n${m.body_text || "_Empty message._"}`;
 		});
 		const orderHint = newestFirst ? "Newest first" : "Chronological";
+		const countSummary =
+			totalCount !== null && totalCount > orderedRecords.length
+				? `${orderedRecords.length} of ${totalCount} messages`
+				: `${orderedRecords.length} message${orderedRecords.length === 1 ? "" : "s"}`;
 		return [
-			`### ${title}\n${sourceLabel} · ${statusBadge} · *${orderedRecords.length} recent messages (${orderHint})*`,
+			`### ${title}\n${sourceLabel} · ${statusBadge} · *${countSummary} (${orderHint})*`,
 			...blocks,
 		].join("\n\n---\n\n");
 	})();
@@ -1063,6 +1093,14 @@ export function MessageThreadView(props: {
 								pop();
 								cb?.(props.message, `Summarize this ${sourceLabel} conversation with ${title}`);
 							}}
+						/>
+					)}
+					{hasMore && (
+						<Action
+							title={`Load Earlier Messages (Up to ${nextLimit})`}
+							icon={Icon.ArrowDownCircle}
+							shortcut={{ modifiers: ["ctrl"], key: "m" }}
+							onAction={() => setMaxMessages(nextLimit)}
 						/>
 					)}
 					<Action
