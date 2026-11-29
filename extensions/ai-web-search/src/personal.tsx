@@ -11,7 +11,13 @@ import {
 } from "@vicinae/api";
 import { homedir } from "node:os";
 import { useCallback, useEffect, useState } from "react";
-import { MessageThreadView, formatRelativeTime } from "./components";
+import {
+	MessageThreadView,
+	formatRelativeTime,
+	getMessageAccessories,
+	getMessageIcon,
+	isMessageArchived,
+} from "./components";
 import {
 	type DocumentHit,
 	type MessageHit,
@@ -24,10 +30,13 @@ import { AdvancedMenu, handoffQuery } from "./observability";
 
 const SCOPE_FILTERS = [
 	{ id: "all", title: "All Sources (Files + Email + WhatsApp)" },
+	{ id: "whatsapp", title: "WhatsApp — All Chats" },
+	{ id: "whatsapp_active", title: "WhatsApp — Active Only" },
+	{ id: "whatsapp_archived", title: "WhatsApp — Archived Only" },
+	{ id: "email", title: "Email — All Folders" },
+	{ id: "email_archived", title: "Email — Archived Only" },
 	{ id: "desktop", title: "Desktop Only (~/Desktop)" },
 	{ id: "documents", title: "Documents Only (~/Documents)" },
-	{ id: "email", title: "Email Messages Only" },
-	{ id: "whatsapp", title: "WhatsApp Messages Only" },
 	{ id: "markdown", title: "Markdown Notes Only" },
 	{ id: "pdf", title: "PDF Documents Only" },
 ];
@@ -65,9 +74,23 @@ function buildDocDetailMarkdown(hit: DocumentHit): string {
 }
 
 function buildMsgDetailMarkdown(msg: MessageHit): string {
+	const archived = isMessageArchived(msg);
+	const sourceLabel = msg.connector === "whatsapp" ? "WhatsApp" : "Email";
+	const badge =
+		msg.connector === "whatsapp"
+			? archived
+				? "`Archived`"
+				: "`Active`"
+			: archived
+				? "`Archived`"
+				: `\`${msg.chat_or_folder || "Inbox"}\``;
+	const groupBadge =
+		msg.connector === "whatsapp" && msg.thread_id.endsWith("@g.us") ? " · `Group`" : "";
+	const heading = msg.subject || msg.chat_or_folder || "(Message)";
 	const parts = [
-		`**${msg.subject || "(No Subject)"}**`,
-		`From: ${msg.sender} · ${msg.chat_or_folder} · ${formatSentTime(msg.sent_at)}`,
+		`**${heading}**`,
+		`${sourceLabel} · ${badge}${groupBadge} · *${formatRelativeTime(msg.sent_at * 1000)} (${formatSentTime(msg.sent_at)})*`,
+		`From: **${msg.sender}** · Chat/Folder: \`${msg.chat_or_folder}\``,
 	];
 	if (msg.attachments.length > 0) {
 		parts.push(`Attachments: ${msg.attachments.join(", ")}`);
@@ -94,15 +117,11 @@ export default function SearchPersonalContextCommand(
 		setLoading(true);
 		setErrorMsg(null);
 		try {
-			const wantDocs = activeScope !== "email" && activeScope !== "whatsapp";
-			const wantMsgs =
-				activeScope === "all" ||
-				activeScope === "email" ||
-				activeScope === "whatsapp";
-			const msgConnector =
-				activeScope === "email" || activeScope === "whatsapp"
-					? activeScope
-					: undefined;
+			const isWaScope = activeScope.startsWith("whatsapp");
+			const isEmailScope = activeScope.startsWith("email");
+			const wantDocs = !isWaScope && !isEmailScope;
+			const wantMsgs = activeScope === "all" || isWaScope || isEmailScope;
+			const msgConnector = isWaScope ? "whatsapp" : isEmailScope ? "email" : undefined;
 
 			const pathPrefix =
 				activeScope === "desktop"
@@ -117,16 +136,31 @@ export default function SearchPersonalContextCommand(
 						? ["pdf"]
 						: undefined;
 
+			const needsArchiveFilter =
+				activeScope === "whatsapp_active" ||
+				activeScope === "whatsapp_archived" ||
+				activeScope === "email_archived";
+			const msgLimit = needsArchiveFilter ? 50 : isWaScope || isEmailScope ? 30 : 15;
+
 			const [docsRes, msgsRes] = await Promise.all([
 				wantDocs
 					? searchPersonalDocuments(q, { pathPrefix, fileTypes, limit: 20 })
 					: Promise.resolve([]),
 				wantMsgs
-					? searchPersonalMessages(q, { connector: msgConnector, limit: 15 })
+					? searchPersonalMessages(q, { connector: msgConnector, limit: msgLimit })
 					: Promise.resolve([]),
 			]);
+			const filteredMsgs = msgsRes.filter((m) => {
+				if (activeScope === "whatsapp_archived" || activeScope === "email_archived") {
+					return isMessageArchived(m);
+				}
+				if (activeScope === "whatsapp_active") {
+					return !isMessageArchived(m);
+				}
+				return true;
+			});
 			setDocHits(docsRes);
-			setMsgHits(msgsRes);
+			setMsgHits(filteredMsgs);
 		} catch (err) {
 			setErrorMsg(err instanceof Error ? err.message : String(err));
 			setDocHits([]);
@@ -260,15 +294,8 @@ export default function SearchPersonalContextCommand(
 										? `${msg.sender}${singleLinePreview ? ` · ${singleLinePreview}` : ""}`
 										: msg.sender
 								}
-								accessories={
-									msg.sent_at
-										? [{ text: formatRelativeTime(msg.sent_at * 1000) }]
-										: []
-								}
-								icon={{
-									source: msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope,
-									tintColor: Color.Green,
-								}}
+								accessories={getMessageAccessories(msg, true)}
+								icon={getMessageIcon(msg)}
 								detail={<List.Item.Detail markdown={buildMsgDetailMarkdown(msg)} />}
 								actions={
 									<ActionPanel>

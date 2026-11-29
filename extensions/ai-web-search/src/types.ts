@@ -72,6 +72,7 @@ export interface MessageHitRef {
 	snippet: string;
 	attachments: string[];
 	score: number;
+	archived?: boolean;
 }
 
 export interface ArtifactHitRef {

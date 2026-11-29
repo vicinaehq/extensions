@@ -33,6 +33,7 @@ export interface MessageRecord {
 	sensitivity: string;
 	body_text: string;
 	attachments: string[];
+	archived?: boolean;
 }
 
 export interface OllamaHealth {

@@ -8,7 +8,8 @@ import {
 	EditDraftForm,
 	HistoryThreadItem,
 	MessageThreadView,
-	formatRelativeTime,
+	getMessageAccessories,
+	getMessageIcon,
 } from "./components";
 import {
 	type DraftRecord,
@@ -330,6 +331,32 @@ export default function AskWebCommand(props: LaunchProps) {
 						}
 					/>
 					<List.Item
+						id="nav-emails"
+						title="Emails & Archive"
+						icon={{ source: Icon.Envelope, tintColor: Color.Blue }}
+						actions={
+							<ActionPanel>
+								<Action.Push
+									title="Browse Emails & Archive"
+									icon={Icon.Envelope}
+									target={
+										<SearchPersonalContextCommand
+											initialScope="email"
+											onAskAboutMessage={(msg, q) =>
+												void runTurn(q, "new", {
+													useWeb: false,
+													localMessages: [msg],
+													ollama: unified?.ollama,
+												})
+											}
+										/>
+									}
+								/>
+								<AdvancedMenu observabilityProps={advancedObsProps} showAppLauncher />
+							</ActionPanel>
+						}
+					/>
+					<List.Item
 						id="nav-history"
 						title="Chat History"
 						icon={Icon.Clock}
@@ -462,15 +489,8 @@ export default function AskWebCommand(props: LaunchProps) {
 								id={`msg:${msg.id}`}
 								title={msg.subject || msg.chat_or_folder}
 								subtitle={`${msg.sender}${preview ? ` · ${preview}` : ""}`}
-								icon={{
-									source: msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope,
-									tintColor: Color.Green,
-								}}
-								accessories={
-									msg.sent_at
-										? [{ text: formatRelativeTime(msg.sent_at * 1000) }]
-										: []
-								}
+								icon={getMessageIcon(msg)}
+								accessories={getMessageAccessories(msg)}
 								actions={
 									<ActionPanel>
 										<Action.Push

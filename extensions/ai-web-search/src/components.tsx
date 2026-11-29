@@ -47,6 +47,77 @@ export function formatRelativeTime(timestamp: number): string {
 	return `${diffDay}d ago`;
 }
 
+export function isMessageArchived(msg: Pick<MessageHit, "connector" | "chat_or_folder" | "archived">): boolean {
+	if (msg.archived) return true;
+	if (msg.connector === "email") {
+		const lower = msg.chat_or_folder.trim().toLowerCase();
+		return (
+			lower === "archive" ||
+			lower === "archives" ||
+			lower.endsWith("/archive") ||
+			lower === "[gmail]/all mail"
+		);
+	}
+	return false;
+}
+
+export function getMessageIcon(msg: Pick<MessageHit, "connector" | "thread_id" | "chat_or_folder" | "archived">): {
+	source: Icon;
+	tintColor: Color;
+} {
+	const archived = isMessageArchived(msg);
+	if (msg.connector === "whatsapp") {
+		const isGroup = msg.thread_id.endsWith("@g.us");
+		return {
+			source: isGroup ? Icon.TwoPeople : Icon.SpeechBubble,
+			tintColor: archived ? Color.Orange : Color.Green,
+		};
+	}
+	return {
+		source: archived ? Icon.Box : Icon.Envelope,
+		tintColor: archived ? Color.Orange : Color.Blue,
+	};
+}
+
+export function getMessageAccessories(
+	msg: Pick<MessageHit, "connector" | "chat_or_folder" | "thread_id" | "sent_at" | "attachments" | "archived">,
+	compact = false,
+): List.Item.Accessory[] {
+	const out: List.Item.Accessory[] = [];
+	const archived = isMessageArchived(msg);
+
+	if (msg.connector === "whatsapp") {
+		if (!compact && msg.thread_id.endsWith("@g.us")) {
+			out.push({ tag: { value: "Group", color: Color.Blue } });
+		}
+		out.push({
+			tag: {
+				value: archived ? "Archived" : "Active",
+				color: archived ? Color.Orange : Color.Green,
+			},
+		});
+	} else {
+		const lower = msg.chat_or_folder.trim().toLowerCase();
+		const folderTag =
+			archived
+				? { value: "Archived", color: Color.Orange }
+				: lower === "inbox"
+					? { value: "Inbox", color: Color.Blue }
+					: lower.startsWith("sent")
+						? { value: "Sent", color: Color.Green }
+						: { value: msg.chat_or_folder || "Email", color: Color.SecondaryText };
+		out.push({ tag: folderTag });
+	}
+
+	if (!compact && msg.attachments.length > 0) {
+		out.push({ icon: Icon.Paperclip, text: String(msg.attachments.length) });
+	}
+	if (msg.sent_at) {
+		out.push({ text: formatRelativeTime(msg.sent_at * 1000) });
+	}
+	return out;
+}
+
 function buildMailtoHref(draft: DraftRecordRef): string {
 	const params = new URLSearchParams();
 	params.set("subject", draft.subject);
@@ -901,6 +972,7 @@ export function MessageThreadView(props: {
 	const { pop } = useNavigation();
 	const [records, setRecords] = useState<MessageRecord[] | null>(null);
 	const [loading, setLoading] = useState(true);
+	const [newestFirst, setNewestFirst] = useState(true);
 
 	const loadThread = async () => {
 		setLoading(true);
@@ -927,29 +999,48 @@ export function MessageThreadView(props: {
 		props.message.chat_or_folder ||
 		(props.message.connector === "whatsapp" ? "WhatsApp Chat" : "Email Thread");
 	const sourceLabel = props.message.connector === "whatsapp" ? "WhatsApp" : "Email";
+	const archived =
+		isMessageArchived(props.message) || Boolean(records?.some((r) => r.archived));
+	const statusBadge =
+		props.message.connector === "whatsapp"
+			? archived
+				? "`Archived`"
+				: "`Active`"
+			: archived
+				? "`Archived`"
+				: `\`${props.message.chat_or_folder || "Inbox"}\``;
+
+	const orderedRecords = records
+		? newestFirst
+			? [...records].reverse()
+			: records
+		: null;
 
 	const markdown = (() => {
-		if (loading && !records) {
-			return `### ${title}\n\n_Loading encrypted ${sourceLabel} messages..._`;
+		if (loading && !orderedRecords) {
+			return `### ${title}\n${sourceLabel} · ${statusBadge}\n\n_Loading encrypted ${sourceLabel} messages..._`;
 		}
-		const items = records && records.length > 0 ? records : null;
-		if (!items) {
+		if (!orderedRecords || orderedRecords.length === 0) {
 			return [
 				`### ${title}`,
-				`**${props.message.sender}** · ${props.message.chat_or_folder}`,
+				`${sourceLabel} · ${statusBadge} · **${props.message.sender}**`,
 				"---",
 				props.message.snippet || "_No messages found in thread._",
 			].join("\n\n");
 		}
-		const blocks = items.map((m) => {
+		const blocks = orderedRecords.map((m) => {
 			const when = m.sent_at
-				? `${new Date(m.sent_at * 1000).toLocaleString()} (${formatRelativeTime(m.sent_at * 1000)})`
+				? `${formatRelativeTime(m.sent_at * 1000)} (${new Date(m.sent_at * 1000).toLocaleString()})`
 				: "";
 			const subj = m.subject && m.subject !== title ? `\n*Subject: ${m.subject}*` : "";
 			const atts = m.attachments.length > 0 ? `\n*Attachments: ${m.attachments.join(", ")}*` : "";
 			return `**${m.sender}**${when ? ` · *${when}*` : ""}${subj}${atts}\n\n${m.body_text || "_Empty message._"}`;
 		});
-		return [`### ${title} (${sourceLabel})`, ...blocks].join("\n\n---\n\n");
+		const orderHint = newestFirst ? "Newest first" : "Chronological";
+		return [
+			`### ${title}\n${sourceLabel} · ${statusBadge} · *${orderedRecords.length} recent messages (${orderHint})*`,
+			...blocks,
+		].join("\n\n---\n\n");
 	})();
 
 	const transcript = (records ?? [])
@@ -974,6 +1065,12 @@ export function MessageThreadView(props: {
 							}}
 						/>
 					)}
+					<Action
+						title={newestFirst ? "Show Oldest First" : "Show Newest First"}
+						icon={Icon.ArrowUpCircle}
+						shortcut={{ modifiers: ["ctrl"], key: "o" }}
+						onAction={() => setNewestFirst((v) => !v)}
+					/>
 					<Action.CopyToClipboard
 						title="Copy Thread Transcript"
 						content={transcript || props.message.snippet}
