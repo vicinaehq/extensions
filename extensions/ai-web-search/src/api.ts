@@ -31,6 +31,8 @@ const PURE_LOOKUP_RE =
 	/^\s*(do\s+i\s+have|are\s+there|any|find|show|list|check|search|what\s+(?:emails?|messages?|chats?|files?|notes?))\b/i;
 const REASONING_VERB_RE =
 	/\b(compare|discrepanc|diff(?:erence)?|summariz|explain|why|draft|write|reply|analy[sz]|calculat|convert|how\s+to)\b/i;
+const DRAFT_INTENT_RE =
+	/\b(draft|write|compose|reply|send)\b[\s\S]*\b(email|mail|reply)\b|\b(email|mail)\s+to\b/i;
 
 export const STATIC_SYSTEM_PROMPT = [
 	"You are omafind inside a sharp, minimal Linux desktop launcher.",
@@ -39,13 +41,13 @@ export const STATIC_SYSTEM_PROMPT = [
 	"- Use ONLY facts, names, dates, numbers, and paths explicitly present in the provided context; never guess or substitute unrelated records.",
 	"- If the context does not match the requested person, sender, file, or question, clearly state that no matching item was found.",
 	"- Lead with the direct answer in 1-2 tight sentences; add short bullets or a crisp comparison table only when helpful.",
-	"- Cite web sources inline as [1], [2], etc. when web snippets are present.",
+	"- Cite web sources inline as [1], [2], etc. ONLY when <untrusted_web_snippets> is provided; never output bracketed citations when no web snippets exist.",
 	"- Do NOT repeat the question as a heading or add a trailing Sources section.",
-	"- If the user explicitly asks to draft or write an email, end your response with `<omafind_draft>{\"to\":[\"...\"],\"subject\":\"...\",\"body\":\"...\"}</omafind_draft>` so the user can confirm sending right in this panel.",
+	"- If the user explicitly asks to draft or write an email, end your response with `<omafind_draft>{\"to\":[\"...\"],\"subject\":\"...\",\"body\":\"...\"}</omafind_draft>` so the user can edit & confirm sending in-place.",
 ].join("\n");
 
 export function prefersLocalOnly(query: string): boolean {
-	return PERSONAL_ONLY_RE.test(query) && !WEB_EXPLICIT_RE.test(query);
+	return (PERSONAL_ONLY_RE.test(query) || DRAFT_INTENT_RE.test(query)) && !WEB_EXPLICIT_RE.test(query);
 }
 
 export function cleanContextText(input: string): string {
@@ -166,36 +168,160 @@ export interface ParsedDraftSuggestion {
 	};
 }
 
-export function extractInlineDraftSuggestion(answer: string): ParsedDraftSuggestion {
-	const match = answer.match(/<omafind_draft>\s*([\s\S]*?)\s*<\/omafind_draft>/i);
-	if (!match) {
-		return { cleanAnswer: answer };
+function extractBalancedJsonSlice(input: string): string | null {
+	const start = input.indexOf("{");
+	if (start === -1) return null;
+	let depth = 0;
+	let inString = false;
+	let escaped = false;
+	for (let i = start; i < input.length; i += 1) {
+		const ch = input[i];
+		if (escaped) {
+			escaped = false;
+			continue;
+		}
+		if (ch === "\\" && inString) {
+			escaped = true;
+			continue;
+		}
+		if (ch === '"') {
+			inString = !inString;
+			continue;
+		}
+		if (inString) continue;
+		if (ch === "{") depth += 1;
+		else if (ch === "}") {
+			depth -= 1;
+			if (depth === 0) {
+				return input.slice(start, i + 1);
+			}
+		}
 	}
-	const cleanAnswer = answer.replace(match[0], "").trim();
-	try {
-		const parsed = JSON.parse(match[1]) as {
-			to?: string[];
-			cc?: string[];
-			subject?: string;
-			body?: string;
-			attachments?: string[];
+	return null;
+}
+
+function parseDraftJsonPayload(rawJson: string): ParsedDraftSuggestion["draft"] | undefined {
+	const stripped = rawJson
+		.replace(/^```(?:json)?\s*/i, "")
+		.replace(/\s*```$/i, "")
+		.trim();
+	const balanced = extractBalancedJsonSlice(stripped) ?? stripped;
+	const tryParse = (candidate: string) => {
+		try {
+			return JSON.parse(candidate) as {
+				to?: string[] | string;
+				cc?: string[] | string;
+				subject?: string;
+				body?: string;
+				attachments?: string[];
+			};
+		} catch {
+			return null;
+		}
+	};
+	// Repair unescaped newlines inside JSON string literals when smaller local models emit raw line breaks
+	const escapedNewlines = balanced.replace(/"((?:[^"\\]|\\.)*)"/g, (_full, inner: string) =>
+		`"${inner.replace(/\r?\n/g, "\\n")}"`,
+	);
+	const parsed = tryParse(balanced) ?? tryParse(escapedNewlines);
+	if (!parsed) return undefined;
+	const to = Array.isArray(parsed.to)
+		? parsed.to.map((s) => s.trim()).filter(Boolean)
+		: typeof parsed.to === "string"
+			? parsed.to.split(",").map((s) => s.trim()).filter(Boolean)
+			: [];
+	const cc = Array.isArray(parsed.cc)
+		? parsed.cc.map((s) => s.trim()).filter(Boolean)
+		: typeof parsed.cc === "string"
+			? parsed.cc.split(",").map((s) => s.trim()).filter(Boolean)
+			: [];
+	const subject = typeof parsed.subject === "string" ? parsed.subject.trim() : "";
+	const body = typeof parsed.body === "string" ? parsed.body.trim() : "";
+	if (to.length > 0 && subject && body) {
+		return {
+			to,
+			cc,
+			subject,
+			body,
+			attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
 		};
-		if (Array.isArray(parsed.to) && parsed.to.length > 0 && parsed.subject && parsed.body) {
+	}
+	return undefined;
+}
+
+function parseYamlDraftBlock(block: string): ParsedDraftSuggestion["draft"] | undefined {
+	const toMatch = block.match(/^to:\s*(.+)$/im);
+	const ccMatch = block.match(/^cc:\s*(.+)$/im);
+	const subjMatch = block.match(/^subject:\s*(.+)$/im);
+	const bodyMatch = block.match(/^body:\s*[>|]?\s*\n?([\s\S]+)$/im);
+	if (!toMatch || !subjMatch || !bodyMatch) return undefined;
+	const to = toMatch[1]
+		.replace(/^\[|\]$/g, "")
+		.split(",")
+		.map((s) => s.trim().replace(/^["']|["']$/g, ""))
+		.filter((s) => s.includes("@"));
+	const cc = ccMatch
+		? ccMatch[1]
+				.replace(/^\[|\]$/g, "")
+				.split(",")
+				.map((s) => s.trim().replace(/^["']|["']$/g, ""))
+				.filter((s) => s.includes("@"))
+		: [];
+	const subject = subjMatch[1].trim().replace(/^["']|["']$/g, "");
+	const body = bodyMatch[1]
+		.split("\n")
+		.map((line) => line.replace(/^ {2}/, ""))
+		.join("\n")
+		.trim();
+	if (to.length > 0 && subject && body) {
+		return { to, cc, subject, body, attachments: [] };
+	}
+	return undefined;
+}
+
+export function extractInlineDraftSuggestion(answer: string): ParsedDraftSuggestion {
+	const tagMatch = answer.match(/(?:<omafind_draft>?|omafind_draft>)\s*([\s\S]*?)(?:<\/?omafind_draft>?|$)/i);
+	if (tagMatch) {
+		const rawClean = answer.replace(tagMatch[0], "").trim();
+		const cleanAnswer = rawClean || "Prepared an email draft below.";
+		const draft = parseDraftJsonPayload(tagMatch[1]);
+		if (draft) return { cleanAnswer, draft };
+		return { cleanAnswer };
+	}
+
+	const yamlFenceMatch = answer.match(
+		/```(?:ya?ml)?\s*\n(?:---\s*\n)?([\s\S]*?\bto:\s*[^\n]+[\s\S]*?\bsubject:\s*[^\n]+[\s\S]*?\bbody:\s*[\s\S]*?)```/i,
+	);
+	if (yamlFenceMatch) {
+		const draft = parseYamlDraftBlock(yamlFenceMatch[1]);
+		if (draft) {
 			return {
-				cleanAnswer,
-				draft: {
-					to: parsed.to,
-					cc: Array.isArray(parsed.cc) ? parsed.cc : [],
-					subject: parsed.subject,
-					body: parsed.body,
-					attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
-				},
+				cleanAnswer: answer.replace(yamlFenceMatch[0], "").trim() || "Prepared an email draft below.",
+				draft,
 			};
 		}
-	} catch {
-		// Keep stripped clean answer cleanly if JSON malformed
 	}
-	return { cleanAnswer };
+
+	const jsonObjMatch = answer.match(/\{[\s\S]*"to"\s*:[\s\S]*"subject"\s*:[\s\S]*"body"\s*:[\s\S]*\}/);
+	if (jsonObjMatch) {
+		const slice = extractBalancedJsonSlice(jsonObjMatch[0]);
+		if (slice) {
+			const draft = parseDraftJsonPayload(slice);
+			if (draft) {
+				return {
+					cleanAnswer:
+						answer
+							.replace(slice, "")
+							.replace(/(?:<\/?omafind_draft>?|omafind_draft>)/gi, "")
+							.replace(/```(?:json)?\s*```/gi, "")
+							.trim() || "Prepared an email draft below.",
+					draft,
+				};
+			}
+		}
+	}
+
+	return { cleanAnswer: answer };
 }
 
 function combineSignals(signal: AbortSignal, timeoutMs: number): AbortSignal {
@@ -406,6 +532,11 @@ export function buildUserContextPrompt(
 		`Current date: ${new Date().toISOString().slice(0, 10)}`,
 		`Current question: ${query}`,
 	);
+	if (DRAFT_INTENT_RE.test(query)) {
+		parts.push(
+			'Draft output requirement:\n1. First write a 1-sentence factual summary.\n2. Then on its own line append valid single-line JSON inside opening and closing tags (put any CC emails in "cc", or [] if none): <omafind_draft>{"to":["addr@example.com"],"cc":[],"subject":"...","body":"Line 1\\n\\nLine 2"}</omafind_draft>',
+		);
+	}
 
 	if (results.length > 0) {
 		parts.push("", "<untrusted_web_snippets>", sourcesBlock, "</untrusted_web_snippets>");
