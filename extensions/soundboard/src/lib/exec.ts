@@ -17,12 +17,24 @@ export function which(bin: string): string | undefined {
   }
 }
 
-/** Run a program (never through a shell) and return stdout; rejects with stderr on failure. */
+/** A failed run; `exitCode` is the program's exit status when it ran and exited non-zero. */
+export class RunError extends Error {
+  constructor(
+    message: string,
+    readonly exitCode?: number,
+  ) {
+    super(message);
+  }
+}
+
+/** Run a program (never through a shell) and return stdout; rejects with a RunError on failure. */
 export function run(bin: string, args: string[], timeoutMs = 5000): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(bin, args, { timeout: timeoutMs }, (err, stdout, stderr) => {
-      if (err) reject(new Error(String(stderr).trim() || err.message));
-      else resolve(String(stdout));
+      if (err) {
+        const code = typeof err.code === "number" ? err.code : undefined;
+        reject(new RunError(String(stderr).trim() || err.message, code));
+      } else resolve(String(stdout));
     });
   });
 }

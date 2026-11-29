@@ -249,7 +249,7 @@ export default function Command() {
                       <Action
                         title="Stop All Sounds"
                         icon={Icon.Stop}
-                        onAction={stopAll}
+                        onAction={() => stopAll().catch((e) => showToast({ style: Toast.Style.Failure, title: "Couldn't stop sounds", message: errorMessage(e) }))}
                       />
                       <ActionPanel.Submenu title="Assign to Quick Slot" icon={Icon.Hashtag} shortcut={{ modifiers: ["ctrl"], key: "l" }}>
                         {SLOT_KEYS.map((k) => {

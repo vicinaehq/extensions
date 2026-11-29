@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { access } from "node:fs/promises";
-import { errorMessage, run, which } from "./exec";
+import { RunError, errorMessage, run, which } from "./exec";
 import { Prefs, prefs } from "./sounds";
 
 /** Marker in every player's command line, so "stop" can find exactly our processes. */
@@ -67,32 +67,32 @@ async function startPlayer(pl: Player, args: string[]): Promise<void> {
     }
     return;
   }
+  // Without systemd, keep the player as a normal (non-detached) child and wait for it, so it is
+  // always reaped by this process. A sound stopped with "Stop Sounds" is not an error: pw-play
+  // handles SIGTERM and exits 1 silently, while real failures always print an error message.
   return new Promise((resolve, reject) => {
     let stderr = "";
-    let settled = false;
-    const done = (err?: Error) => {
-      if (settled) return;
-      settled = true;
-      child.stderr?.destroy();
-      child.unref();
-      err ? reject(err) : resolve();
-    };
-    const child = spawn(pl.bin, args, { detached: true, stdio: ["ignore", "ignore", "pipe"] });
+    const child = spawn(pl.bin, args, { stdio: ["ignore", "ignore", "pipe"] });
     child.stderr?.on("data", (d) => (stderr += d));
-    child.on("error", (e) => done(e));
-    child.on("exit", (code) => done(code === 0 ? undefined : new Error(stderr.trim() || `${pl.kind} exited with ${code}`)));
-    setTimeout(() => done(), 300);
+    child.on("error", (e) => reject(e));
+    child.on("exit", (code, signal) => {
+      const message = stderr.trim();
+      if (code === 0 || signal || !message) resolve();
+      else reject(new Error(message.split("\n").pop() || `${pl.kind} exited with ${code}`));
+    });
   });
 }
 
 export async function stopAll(): Promise<void> {
   const pkill = which("pkill");
-  if (!pkill) return;
+  if (!pkill) throw new Error("pkill not found, so playing sounds can't be stopped. Install procps.");
   try {
     // Anchor on the player binary so no other process that merely mentions the marker is touched.
     await run(pkill, ["-f", `^(\\S*/)?(pw-play|paplay) .*${MARKER}`]);
-  } catch {
-    /* exit code 1 = nothing was playing */
+  } catch (e) {
+    // pkill exits 1 when nothing matched: nothing was playing. Anything else is a real failure.
+    if (e instanceof RunError && e.exitCode === 1) return;
+    throw e;
   }
 }
 

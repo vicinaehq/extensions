@@ -136,7 +136,7 @@ export default function Command() {
         const found = parseInstants(await fetchText(url, c.signal));
         if (!c.signal.aborted) setItems(found);
       } catch (e) {
-        if (!c.signal.aborted || !q) setError(errorMessage(e));
+        if (ctrl.current === c) setError(c.signal.aborted ? "Request timed out" : errorMessage(e));
       } finally {
         clearTimeout(timeout);
         if (ctrl.current === c) setLoading(false);
@@ -180,7 +180,7 @@ export default function Command() {
                   shortcut={{ modifiers: ["ctrl"], key: "s" }}
                   onAction={() => save(i)}
                 />
-                <Action title="Stop Preview" icon={Icon.Stop} shortcut={{ modifiers: ["ctrl"], key: "." }} onAction={stopAll} />
+                <Action title="Stop Preview" icon={Icon.Stop} shortcut={{ modifiers: ["ctrl"], key: "." }} onAction={() => stopAll().catch((e) => showToast({ style: Toast.Style.Failure, title: "Couldn't stop sounds", message: errorMessage(e) }))} />
                 {i.page && <Action.OpenInBrowser title="Open on MyInstants" url={i.page} />}
                 <Action.CopyToClipboard title="Copy MP3 Link" content={i.mp3} />
               </ActionPanel>

@@ -296,16 +296,19 @@ export async function assignHotkey(target: HotkeyTarget, input: string): Promise
 export async function removeHotkey(target: HotkeyTarget | { kind: "key"; key: string }): Promise<void> {
   const key = target.kind === "key" ? target.key : targetKey(target);
   const entry = `${PREFIX}${key}`;
-  const map = await savedHotkeys();
-  delete map[key];
-  await saveHotkeys(map);
 
+  // Remove the desktop shortcut first; only forget it once that succeeded, so a failure
+  // never leaves an installed shortcut that the extension no longer shows.
   const d = await detectDesktop();
   const bin = gsettings();
   const list = parseStrv(await run(bin, ["get", d.listSchema, d.listKey]));
   const item = d.listItem(entry);
   if (list.includes(item)) await run(bin, ["set", d.listSchema, d.listKey, strv(list.filter((i) => i !== item))]);
-  await run(bin, ["reset-recursively", `${d.entrySchema}:${d.entryPath(entry)}`]).catch(() => undefined);
+  await run(bin, ["reset-recursively", `${d.entrySchema}:${d.entryPath(entry)}`]);
+
+  const map = await savedHotkeys();
+  delete map[key];
+  await saveHotkeys(map);
 }
 
 /** Remove every soundboard keybinding, including ones whose sound no longer exists. */
