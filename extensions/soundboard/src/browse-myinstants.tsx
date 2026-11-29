@@ -12,10 +12,11 @@ const fail = (title: string, e: unknown) => showToast({ style: Toast.Style.Failu
 async function playClip(i: Instant) {
   try {
     const file = await cachedCopy(i);
-    await recordInstantPlay(i, file);
+    // Play before recording: with Recent turned off, recording prunes the cached copy.
     await playFile(file);
+    await recordInstantPlay(i, file);
   } catch (e) {
-    await fail(`Couldn't play `, e);
+    await fail(`Couldn't play ${i.name}`, e);
   }
 }
 
