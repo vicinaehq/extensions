@@ -51,7 +51,7 @@ async function findRepos(prefs: Prefs): Promise<Repo[]> {
     } catch {
       return; // missing or unreadable folder
     }
-    if (entries.some((e) => e.name === ".git" && e.isDirectory())) {
+    if (entries.some((e) => e.name === ".git" && (e.isDirectory() || e.isFile()))) {
       found.set(dir, { path: dir, name: basename(dir), display: dir.replace(HOME, "~") });
     }
     if (depth >= maxDepth) return;
