@@ -9,6 +9,7 @@ export type Prefs = {
   volume?: string;
   exclusive?: boolean;
   mic?: boolean;
+  recentCount?: string;
 };
 
 export type Sound = {

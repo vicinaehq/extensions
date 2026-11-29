@@ -16,7 +16,7 @@ import {
   useNavigation,
 } from "@vicinae/api";
 import { mkdir } from "node:fs/promises";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ensureVirtualMic, playFile, removeVirtualMic, stopAll, virtualMicExists } from "./lib/audio";
 import { errorMessage } from "./lib/exec";
 import {
@@ -32,6 +32,8 @@ import {
   savedHotkeys,
 } from "./lib/hotkeys";
 import { Sound, prefs, scanSounds, soundFolders } from "./lib/sounds";
+import { cachedCopy, saveWithToast as saveInstant } from "./lib/myinstants";
+import { RecentEntry, loadRecent, promoteInstant, recordInstantPlay, recordLibraryPlay, removeRecent } from "./lib/recent";
 
 const SLOTS_KEY = "slots";
 const SLOT_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
@@ -40,13 +42,18 @@ type Slots = Partial<Record<SlotKey, string>>; // slot -> sound id
 
 const fail = (title: string, e: unknown) => showToast({ style: Toast.Style.Failure, title, message: errorMessage(e) });
 
-async function play(sound: Sound) {
+async function play(sound: Sound): Promise<boolean> {
   try {
     await playFile(sound.path);
+    await recordLibraryPlay(sound);
+    return true;
   } catch (e) {
     await fail(`Couldn't play ${sound.name}`, e);
+    return false;
   }
 }
+
+const stop = () => stopAll().catch((e) => fail("Couldn't stop sounds", e));
 
 async function loadSlots(): Promise<Slots> {
   try {
@@ -62,13 +69,22 @@ export default function Command() {
   const [slots, setSlots] = useState<Slots>({});
   const [micReady, setMicReady] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [recent, setRecent] = useState<RecentEntry[]>([]);
+  const [search, setSearch] = useState("");
   const micEnabled = !!prefs().mic;
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const [s, h, sl, mic] = await Promise.all([scanSounds(), savedHotkeys(), loadSlots(), virtualMicExists()]);
+      const [s, h, sl, mic, rec] = await Promise.all([
+        scanSounds(),
+        savedHotkeys(),
+        loadSlots(),
+        virtualMicExists(),
+        loadRecent(),
+      ]);
       setSounds(s);
+      setRecent(rec);
       setHotkeys(h);
       setSlots(sl);
       setMicReady(mic);
@@ -90,6 +106,22 @@ export default function Command() {
     return [...m.entries()];
   }, [sounds]);
   const slotOf = (id: string) => SLOT_KEYS.find((k) => slots[k] === id);
+
+  async function playTracked(s: Sound) {
+    if (await play(s)) setRecent(await loadRecent());
+  }
+
+  async function playInstant(r: Extract<RecentEntry, { kind: "instant" }>) {
+    try {
+      const i = { name: r.name, mp3: r.mp3, page: r.page };
+      const file = await cachedCopy(i); // re-downloads if the kept copy went missing
+      await playFile(file);
+      await recordInstantPlay(i, file);
+      setRecent(await loadRecent());
+    } catch (e) {
+      await fail(`Couldn't play ${r.name}`, e);
+    }
+  }
 
   async function setSlot(slot: SlotKey, sound?: Sound) {
     const next: Slots = { ...slots };
@@ -168,7 +200,7 @@ export default function Command() {
         title={`Play Slot ${k}: ${s.name}`}
         icon={Icon.SpeakerHigh}
         shortcut={{ modifiers: ["alt"], key: k }}
-        onAction={() => play(s)}
+        onAction={() => playTracked(s)}
       />
     );
   });
@@ -216,9 +248,108 @@ export default function Command() {
     </>
   );
 
+  const soundItem = (s: Sound, keyPrefix = "", extra?: React.ReactNode) => {
+    const slot = slotOf(s.id);
+    const hk = hotkeys[s.id];
+    const target: HotkeyTarget = { kind: "sound", id: s.id, name: s.name };
+    const accessories: List.Item.Accessory[] = [];
+    if (hk) accessories.push({ tag: displayAccelerator(hk.accel), tooltip: "Global hotkey" });
+    if (slot) accessories.push({ tag: `Slot ${slot}`, tooltip: `Alt+${slot} in this list` });
+    return (
+      <List.Item
+        key={keyPrefix + s.id}
+        title={s.name}
+        subtitle={keyPrefix ? s.section : undefined}
+        icon={keyPrefix ? Icon.Clock : Icon.SpeakerHigh}
+        accessories={accessories}
+        keywords={[s.section]}
+        actions={
+          <ActionPanel>
+            <ActionPanel.Section>
+              <Action title="Play" icon={Icon.Play} onAction={() => playTracked(s)} />
+              <Action title="Stop All Sounds" icon={Icon.Stop} shortcut={{ modifiers: ["ctrl"], key: "." }} onAction={stop} />
+              <ActionPanel.Submenu title="Assign to Quick Slot" icon={Icon.Hashtag} shortcut={{ modifiers: ["ctrl"], key: "l" }}>
+                {SLOT_KEYS.map((k) => {
+                  const current = slots[k] ? byId.get(slots[k] as string)?.name : undefined;
+                  return <Action key={k} title={`Slot ${k}${current ? ` (now: ${current})` : ""}`} onAction={() => setSlot(k, s)} />;
+                })}
+                {slot && <Action title="Clear Slot" icon={Icon.Trash} onAction={() => setSlot(slot)} />}
+              </ActionPanel.Submenu>
+              <Action.Push
+                title={hk ? `Change Global Hotkey (${displayAccelerator(hk.accel)})` : "Set Global Hotkey…"}
+                icon={Icon.Keyboard}
+                shortcut={{ modifiers: ["ctrl"], key: "g" }}
+                target={<HotkeyForm target={target} label={s.name} onSaved={reload} />}
+              />
+              {hk && <Action title="Remove Global Hotkey" icon={Icon.Trash} onAction={() => unbind(target)} />}
+              <Action title="Copy Hotkey Command" icon={Icon.CopyClipboard} onAction={() => copyCommand(target)} />
+              <Action.ShowInFinder title="Show in File Manager" path={s.path} />
+              {extra}
+            </ActionPanel.Section>
+            {boardActions}
+          </ActionPanel>
+        }
+      />
+    );
+  };
+
+  const forget = (key: string) => (
+    <Action
+      title="Remove from Recent"
+      icon={Icon.Trash}
+      onAction={async () => {
+        await removeRecent(key);
+        setRecent(await loadRecent());
+      }}
+    />
+  );
+
+  const instantItem = (r: Extract<RecentEntry, { kind: "instant" }>) => (
+    <List.Item
+      key={r.key}
+      title={r.name}
+      subtitle="MyInstants (not saved)"
+      icon={Icon.Clock}
+      actions={
+        <ActionPanel>
+          <ActionPanel.Section>
+            <Action title="Play" icon={Icon.Play} onAction={() => playInstant(r)} />
+            <Action title="Stop All Sounds" icon={Icon.Stop} shortcut={{ modifiers: ["ctrl"], key: "." }} onAction={stop} />
+            <Action
+              title="Save to Soundboard"
+              icon={Icon.Download}
+              shortcut={{ modifiers: ["ctrl"], key: "s" }}
+              onAction={async () => {
+                const saved = await saveInstant({ name: r.name, mp3: r.mp3, page: r.page });
+                if (saved) await promoteInstant(r.mp3, saved);
+                await reload();
+              }}
+            />
+            {r.page && <Action.OpenInBrowser title="Open on MyInstants" url={r.page} />}
+            {forget(r.key)}
+          </ActionPanel.Section>
+          {boardActions}
+        </ActionPanel>
+      }
+    />
+  );
+
+  const recentItems = recent.flatMap((r) => {
+    if (r.kind === "instant") return [instantItem(r)];
+    const s = byId.get(r.id);
+    return s ? [soundItem(s, "recent-", forget(r.key))] : [];
+  });
+  const showRecent = !search.trim() && recentItems.length > 0;
+
   return (
-    <List isLoading={loading} searchBarPlaceholder="Search sounds..." navigationTitle="Soundboard">
-      {!loading && sounds.length === 0 && (
+    <List
+      isLoading={loading}
+      searchBarPlaceholder="Search sounds..."
+      navigationTitle="Soundboard"
+      onSearchTextChange={setSearch}
+      filtering
+    >
+      {!loading && sounds.length === 0 && !showRecent && (
         <List.EmptyView
           icon={Icon.Music}
           title="No sounds yet"
@@ -226,60 +357,14 @@ export default function Command() {
           actions={<ActionPanel>{boardActions}</ActionPanel>}
         />
       )}
+      {showRecent && (
+        <List.Section title="Recent" subtitle={String(recentItems.length)}>
+          {recentItems}
+        </List.Section>
+      )}
       {sections.map(([section, items]) => (
         <List.Section key={section} title={section} subtitle={String(items.length)}>
-          {items.map((s) => {
-            const slot = slotOf(s.id);
-            const hk = hotkeys[s.id];
-            const target: HotkeyTarget = { kind: "sound", id: s.id, name: s.name };
-            const accessories: List.Item.Accessory[] = [];
-            if (hk) accessories.push({ tag: displayAccelerator(hk.accel), tooltip: "Global hotkey" });
-            if (slot) accessories.push({ tag: `Slot ${slot}`, tooltip: `Alt+ in this list` });
-            return (
-              <List.Item
-                key={s.id}
-                title={s.name}
-                icon={Icon.SpeakerHigh}
-                accessories={accessories}
-                keywords={[s.section]}
-                actions={
-                  <ActionPanel>
-                    <ActionPanel.Section>
-                      <Action title="Play" icon={Icon.Play} onAction={() => play(s)} />
-                      <Action
-                        title="Stop All Sounds"
-                        icon={Icon.Stop}
-                        onAction={() => stopAll().catch((e) => showToast({ style: Toast.Style.Failure, title: "Couldn't stop sounds", message: errorMessage(e) }))}
-                      />
-                      <ActionPanel.Submenu title="Assign to Quick Slot" icon={Icon.Hashtag} shortcut={{ modifiers: ["ctrl"], key: "l" }}>
-                        {SLOT_KEYS.map((k) => {
-                          const current = slots[k] ? byId.get(slots[k] as string)?.name : undefined;
-                          return (
-                            <Action
-                              key={k}
-                              title={`Slot ${k}${current ? ` (now: ${current})` : ""}`}
-                              onAction={() => setSlot(k, s)}
-                            />
-                          );
-                        })}
-                        {slot && <Action title="Clear Slot" icon={Icon.Trash} onAction={() => setSlot(slot)} />}
-                      </ActionPanel.Submenu>
-                      <Action.Push
-                        title={hk ? `Change Global Hotkey (${displayAccelerator(hk.accel)})` : "Set Global Hotkey…"}
-                        icon={Icon.Keyboard}
-                        shortcut={{ modifiers: ["ctrl"], key: "g" }}
-                        target={<HotkeyForm target={target} label={s.name} onSaved={reload} />}
-                      />
-                      {hk && <Action title="Remove Global Hotkey" icon={Icon.Trash} onAction={() => unbind(target)} />}
-                      <Action title="Copy Hotkey Command" icon={Icon.CopyClipboard} onAction={() => copyCommand(target)} />
-                      <Action.ShowInFinder title="Show in File Manager" path={s.path} />
-                    </ActionPanel.Section>
-                    {boardActions}
-                  </ActionPanel>
-                }
-              />
-            );
-          })}
+          {items.map((s) => soundItem(s))}
         </List.Section>
       ))}
     </List>

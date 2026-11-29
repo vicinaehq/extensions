@@ -20,12 +20,15 @@ You can give any of these a desktop shortcut too: find its ID with `vicinae cmd 
 | Action | Key |
 |---|---|
 | Play the selected sound | `Enter` |
+| Stop all sounds | `Ctrl+.` |
 | Play quick slot 1–9 (whatever is selected) | `Alt+1` … `Alt+9` |
 | Assign the selected sound to a quick slot | `Ctrl+L` |
 | Set a global hotkey for the selected sound | `Ctrl+G` |
 | Reload sounds | `Ctrl+R` |
 
-`Ctrl+B` shows everything else: stop all sounds, remove hotkeys, the stop-sounds hotkey, virtual mic setup, and opening the sound folder.
+When the search box is empty, a **Recent** section at the top shows what you played last, whether from the list, a quick slot or a global hotkey. MyInstants clips you previewed show up there too, played from a kept copy, with **Save to Soundboard** (`Ctrl+S`) to make them permanent; once saved, the Recent entry points at the saved file. Unsaved copies are deleted once they drop out of Recent.
+
+`Ctrl+B` shows everything else: remove hotkeys, the stop-sounds hotkey, virtual mic setup, and opening the sound folder.
 
 ### Browse MyInstants keys
 
@@ -64,6 +67,7 @@ Requires `pactl` (`pulseaudio-utils`) on PipeWire or PulseAudio.
 | Sound Folders | `~/Sounds` | Comma-separated. Subfolders become sections. Scans `.mp3 .wav .ogg .flac .opus` up to 4 levels deep |
 | Volume | `80` | Percent, 1–150 |
 | Playback | off | Stop the current sound when a new one starts |
+| Recent Sounds | `10` | How many recent plays to show at the top; `0` turns it off |
 | Virtual Microphone | off | See above |
 | Region (Browse MyInstants) | United States | Which popular list to show before you search |
 
