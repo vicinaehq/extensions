@@ -15,13 +15,7 @@ import {
 	listPendingApprovals,
 	resolveDraft,
 } from "./daemon";
-
-function formatExpiry(expiresAtSec: number): string {
-	const remMin = Math.max(0, Math.round((expiresAtSec - Math.floor(Date.now() / 1000)) / 60));
-	if (remMin < 60) return `expires in ${remMin}m`;
-	const hrs = Math.round(remMin / 60);
-	return `expires in ${hrs}h`;
-}
+import { AdvancedMenu } from "./observability";
 
 function buildMailtoUrl(draft: DraftRecord): string {
 	const params = new URLSearchParams();
@@ -46,7 +40,7 @@ function buildDraftDetailMarkdown(entry: PendingApprovalEntry): string {
 		);
 	}
 	lines.push(
-		`**Status:** ${challenge ? "Awaiting confirmation to send" : "Pending draft"} · *${formatExpiry(draft.expires_at)}*`,
+		`**Status:** ${challenge ? "Awaiting confirmation to send" : "Pending draft"}`,
 		"---",
 		draft.body || "_Empty message body._",
 	);
@@ -152,7 +146,6 @@ export default function ReviewDraftsCommand() {
 									title="Open in Mail Client"
 									url={buildMailtoUrl(draft)}
 								/>
-								<Action.CopyToClipboard title="Copy Body" content={draft.body} />
 								<Action
 									title="Discard Draft"
 									icon={Icon.Trash}
@@ -160,11 +153,26 @@ export default function ReviewDraftsCommand() {
 									shortcut={{ modifiers: ["ctrl"], key: "x" }}
 									onAction={() => void handleDecision(entry, false)}
 								/>
-								<Action
-									title="Refresh Drafts"
-									icon={Icon.ArrowClockwise}
-									shortcut={{ modifiers: ["ctrl"], key: "r" }}
-									onAction={() => void refresh()}
+								<AdvancedMenu
+									observabilityProps={{
+										title: "Observability · Email Drafts",
+										pendingDrafts: entries,
+										onRefreshParent: () => void refresh(),
+									}}
+									extraItems={
+										<>
+											<Action.CopyToClipboard
+												title="Copy Body"
+												content={draft.body}
+											/>
+											<Action
+												title="Refresh Drafts"
+												icon={Icon.ArrowClockwise}
+												shortcut={{ modifiers: ["ctrl"], key: "r" }}
+												onAction={() => void refresh()}
+											/>
+										</>
+									}
 								/>
 							</ActionPanel>
 						}
@@ -186,6 +194,13 @@ export default function ReviewDraftsCommand() {
 								title="Refresh Drafts"
 								icon={Icon.ArrowClockwise}
 								onAction={() => void refresh()}
+							/>
+							<AdvancedMenu
+								observabilityProps={{
+									title: "Observability · Email Drafts",
+									pendingDrafts: entries,
+									onRefreshParent: () => void refresh(),
+								}}
 							/>
 						</ActionPanel>
 					}

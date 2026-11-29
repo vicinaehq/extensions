@@ -43,6 +43,7 @@ import type {
 	ScreenContext,
 	TavilyImage,
 	TavilyResult,
+	TurnObservabilityTrace,
 	TurnRunMode,
 } from "./types";
 
@@ -221,9 +222,15 @@ export function useChatController(options: {
 			const prefs = getPreferenceValues<Preferences>();
 
 			try {
+				const turnT0 = performance.now();
+				let retrievalMs: number | undefined;
+				let webSearchMs: number | undefined;
+				let deidentifiedQuery: string | undefined;
 				let ollamaHealth = turnOptions?.ollama;
 				if (!screenContext && !localDocs && !localMessages && mode !== "followup") {
+					const uqT0 = performance.now();
 					const unified = await unifiedQuery(query, 6);
+					retrievalMs = Math.round(performance.now() - uqT0);
 					if (controller.signal.aborted || !mountedRef.current) return;
 					if (unified) {
 						if (unified.docs.length > 0) localDocs = unified.docs;
@@ -296,6 +303,7 @@ export function useChatController(options: {
 				let images: TavilyImage[] = [];
 
 				if (useWeb) {
+					const webT0 = performance.now();
 					let tavilyQuery = buildTavilyQuery(query, priorChronological);
 					if (routeMode === "hybrid") {
 						const snippets = [
@@ -305,6 +313,7 @@ export function useChatController(options: {
 						const cleanPublic = await deidentifyForWeb(query, snippets);
 						if (cleanPublic) {
 							tavilyQuery = cleanPublic;
+							deidentifiedQuery = cleanPublic;
 						}
 					}
 
@@ -313,6 +322,7 @@ export function useChatController(options: {
 						prefs,
 						controller.signal,
 					);
+					webSearchMs = Math.round(performance.now() - webT0);
 					if (controller.signal.aborted || !mountedRef.current) return;
 					results = fetched.results;
 					images = fetched.images;
@@ -332,6 +342,20 @@ export function useChatController(options: {
 						localMessages ?? [],
 					);
 					if (instantLookup) {
+						const totalMs = Math.round(performance.now() - turnT0);
+						const trace: TurnObservabilityTrace = {
+							provider: "zero-llm",
+							model: "none (0ms lookup)",
+							routeMode: hasPrivateData ? "local" : routeMode,
+							maxSensitivity: sensitivity,
+							usedWeb: false,
+							retrievalMs,
+							synthesisMs: 0,
+							totalMs,
+							docHits: localDocs?.length ?? 0,
+							msgHits: localMessages?.length ?? 0,
+							webHits: 0,
+						};
 						updateTurnById(
 							turnId,
 							(t) => ({
@@ -339,6 +363,7 @@ export function useChatController(options: {
 								routeMode: hasPrivateData ? "local" : routeMode,
 								statusNote: "Instant Local Recall · 0ms LLM (Ctrl+R for Ollama)",
 								answer: instantLookup,
+								trace,
 								phase: "done",
 							}),
 							true,
@@ -349,9 +374,26 @@ export function useChatController(options: {
 
 				const isOllamaRoute =
 					(routeMode === "local" || routeMode === "hybrid") && Boolean(ollamaHealth);
+				const provider: TurnObservabilityTrace["provider"] =
+					isOllamaRoute && ollamaHealth
+						? "ollama"
+						: prefs.groqApiKey?.trim()
+							? "groq"
+							: "vicinae-ai";
+				const model =
+					isOllamaRoute && ollamaHealth
+						? ollamaHealth.chat_model
+						: prefs.groqApiKey?.trim()
+							? prefs.groqModel?.trim() || "llama-3.3-70b-versatile"
+							: "Vicinae AI";
 
 				let fullRawAnswer = "";
+				const synthT0 = performance.now();
+				let ttftMs: number | undefined;
 				const handleDelta = (batch: string) => {
+					if (ttftMs === undefined && batch.length > 0) {
+						ttftMs = Math.round(performance.now() - synthT0);
+					}
 					fullRawAnswer += batch;
 					if (!controller.signal.aborted && mountedRef.current) {
 						updateTurnById(turnId, (t) => ({
@@ -390,6 +432,7 @@ export function useChatController(options: {
 					);
 					await streamSynthesis(prompt, prefs, handleDelta, controller.signal);
 				}
+				const synthesisMs = Math.round(performance.now() - synthT0);
 
 				if (!controller.signal.aborted && mountedRef.current) {
 					const parsedDraft = extractInlineDraftSuggestion(fullRawAnswer);
@@ -419,12 +462,31 @@ export function useChatController(options: {
 							// Keep clean answer text even if draft store fails
 						}
 					}
+					const trace: TurnObservabilityTrace = {
+						provider,
+						model,
+						routeMode,
+						maxSensitivity: sensitivity,
+						usedWeb: useWeb,
+						deidentifiedQuery,
+						retrievalMs,
+						webSearchMs,
+						ttftMs,
+						synthesisMs,
+						totalMs: Math.round(performance.now() - turnT0),
+						docHits: localDocs?.length ?? 0,
+						msgHits: localMessages?.length ?? 0,
+						webHits: results.length,
+						draftId: createdDraft?.draft_id,
+						draftStatus: createdDraft?.status,
+					};
 					updateTurnById(
 						turnId,
 						(t) => ({
 							...t,
 							answer: parsedDraft.cleanAnswer,
 							inlineDraft: createdDraft,
+							trace,
 							phase: "done",
 						}),
 						true,
@@ -539,6 +601,9 @@ export function useChatController(options: {
 				(t) => ({
 					...t,
 					inlineDraft: draft,
+					trace: t.trace
+						? { ...t.trace, draftId: draft.draft_id, draftStatus: draft.status }
+						: undefined,
 				}),
 				true,
 			);

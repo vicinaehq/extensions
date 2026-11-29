@@ -11,7 +11,7 @@ import {
 import { useEffect, useState } from "react";
 import { ConversationDetailView } from "./components";
 import { captureScreenContext } from "./context";
-import { launchAgyHandoff } from "./daemon";
+import { AdvancedMenu, handoffQuery } from "./observability";
 import type { ScreenContext } from "./types";
 import { useChatController } from "./use-chat";
 
@@ -41,26 +41,15 @@ function buildContextPreviewMarkdown(ctx: ScreenContext | null): string {
 		return `> **Privacy protection active:** ${ctx.reason ?? "Sensitive window detected."}\n\nScreen and clipboard capture were blocked.`;
 	}
 
-	const summaryChips: string[] = [];
-	if (ctx.window) summaryChips.push(`\`${ctx.window.className}\``);
-	if (ctx.terminal?.cwd) summaryChips.push(`\`${ctx.terminal.cwd}\``);
-	if (ctx.activeTab) {
-		summaryChips.push(`[${ctx.activeTab.title || "Active Tab"}](${ctx.activeTab.url})`);
-	}
-	if (ctx.ocrText) {
-		summaryChips.push(`${ctx.ocrText.split("\n").length} OCR lines`);
-	}
-
 	const blocks: string[] = [];
-	if (summaryChips.length > 0) {
-		blocks.push(`**Context:** ${summaryChips.join(" · ")}`);
-	}
 	if (ctx.window?.title) {
-		blocks.push(`*Window:* ${ctx.window.title}`);
+		blocks.push(`**Window:** ${ctx.window.title}`);
 	}
-	if (ctx.visibleWindows && ctx.visibleWindows.length > 0) {
-		const list = ctx.visibleWindows.map((w) => `\`${w.className}\``).join(", ");
-		blocks.push(`*Also open:* ${list}`);
+	if (ctx.terminal?.cwd) {
+		blocks.push(`**Directory:** \`${ctx.terminal.cwd}\``);
+	}
+	if (ctx.activeTab) {
+		blocks.push(`**Active Tab:** [${ctx.activeTab.title || ctx.activeTab.url}](${ctx.activeTab.url})`);
 	}
 	if (ctx.selection) {
 		blocks.push(
@@ -185,20 +174,16 @@ export default function AskScreenCommand(props: LaunchProps) {
 								submitPrompt(trimmed || QUICK_SCREEN_PROMPTS[0].query, true)
 							}
 						/>
-						<Action
-							title="Continue in Antigravity (agy)"
-							icon={Icon.Terminal}
-							shortcut={{ modifiers: ["ctrl", "shift"], key: "g" }}
-							onAction={() =>
-								void launchAgyHandoff({
-									query: trimmed || QUICK_SCREEN_PROMPTS[0].query,
+						<AdvancedMenu
+							observabilityProps={{
+								title: "Observability · Ask Screen",
+								screenContext,
+							}}
+							onAskHandoff={() =>
+								void handoffQuery(trimmed || QUICK_SCREEN_PROMPTS[0].query, {
 									screenContext: screenContext ?? undefined,
 								})
 							}
-						/>
-						<Action
-							title="Preferences"
-							onAction={openExtensionPreferences}
 						/>
 					</ActionPanel>
 				}
@@ -225,13 +210,13 @@ export default function AskScreenCommand(props: LaunchProps) {
 									shortcut={{ modifiers: ["ctrl"], key: "return" }}
 									onAction={() => submitPrompt(preset.query, true)}
 								/>
-								<Action
-									title="Continue in Antigravity (agy)"
-									icon={Icon.Terminal}
-									shortcut={{ modifiers: ["ctrl", "shift"], key: "g" }}
-									onAction={() =>
-										void launchAgyHandoff({
-											query: preset.query,
+								<AdvancedMenu
+									observabilityProps={{
+										title: "Observability · Ask Screen",
+										screenContext,
+									}}
+									onAskHandoff={() =>
+										void handoffQuery(preset.query, {
 											screenContext: screenContext ?? undefined,
 										})
 									}

@@ -91,6 +91,25 @@ export interface DraftRecordRef {
 
 export type TurnPhase = "searching" | "synthesizing" | "done" | "error";
 
+export interface TurnObservabilityTrace {
+	provider: "zero-llm" | "ollama" | "groq" | "vicinae-ai";
+	model: string;
+	routeMode: RouteMode;
+	maxSensitivity: string;
+	usedWeb: boolean;
+	deidentifiedQuery?: string;
+	retrievalMs?: number;
+	webSearchMs?: number;
+	ttftMs?: number;
+	synthesisMs?: number;
+	totalMs?: number;
+	docHits: number;
+	msgHits: number;
+	webHits: number;
+	draftStatus?: string;
+	draftId?: string;
+}
+
 export interface ConversationTurn {
 	id: string;
 	query: string;
@@ -104,6 +123,7 @@ export interface ConversationTurn {
 	localDocs?: DocumentHitRef[];
 	localMessages?: MessageHitRef[];
 	inlineDraft?: DraftRecordRef;
+	trace?: TurnObservabilityTrace;
 	phase: TurnPhase;
 	errorMsg: string | null;
 	createdAt: number;

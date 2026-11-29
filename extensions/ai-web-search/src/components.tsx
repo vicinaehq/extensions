@@ -15,7 +15,8 @@ import {
 import type React from "react";
 import { useEffect, useState } from "react";
 import { extractDomain } from "./api";
-import { launchAgyHandoff, resolveDraft, updateDraft } from "./daemon";
+import { resolveDraft, updateDraft } from "./daemon";
+import { AdvancedMenu, handoffQuery } from "./observability";
 import { getHistoryFilePath } from "./storage";
 import type {
 	ChatThread,
@@ -89,8 +90,12 @@ function renderTurnBody(turn: ConversationTurn, draftStateOverride?: string): st
 				? "Sent"
 				: st === "discarded"
 					? "Discarded"
-					: "Ready to Review (`Enter` = Edit & Send · `Ctrl+Shift+Enter` = Send As-Is · `Ctrl+X` = Discard)";
-		return `${base}\n\n---\n### Email Draft · ${statusLabel}\n**To:** ${d.to.join(", ")}${d.cc.length > 0 ? `  \n**Cc:** ${d.cc.join(", ")}` : ""}  \n**Subject:** ${d.subject}\n\n> ${d.body.split("\n").join("\n> ")}`;
+					: "Ready to Review";
+		const attLine =
+			d.attachments.length > 0
+				? `  \n**Attachments:** ${d.attachments.join(", ")}`
+				: "";
+		return `${base}\n\n---\n### Email Draft · ${statusLabel}\n**To:** ${d.to.join(", ")}${d.cc.length > 0 ? `  \n**Cc:** ${d.cc.join(", ")}` : ""}${attLine}  \n**Subject:** ${d.subject}\n\n> ${d.body.split("\n").join("\n> ")}`;
 	}
 	return base;
 }
@@ -411,9 +416,8 @@ export function HistoryThreadItem(props: {
 	extraActions?: React.ReactNode;
 }) {
 	const { thread } = props;
-	const turnCount = thread.turns.length;
 	const kindPrefix = thread.kind === "screen" ? "Screen · " : "";
-	const label = `${kindPrefix}${turnCount} ${turnCount === 1 ? "turn" : "turns"} · ${formatRelativeTime(thread.updatedAt)}`;
+	const label = `${kindPrefix}${formatRelativeTime(thread.updatedAt)}`;
 
 	return (
 		<List.Item
@@ -516,6 +520,7 @@ export function ConversationDetailView(props: {
 		latest.phase === "searching" || latest.phase === "synthesizing";
 	const status = phaseStatus(latest.phase);
 	const hadWebSearch = latest.results.length > 0;
+	const [showInlineTelemetry, setShowInlineTelemetry] = useState(false);
 	const [draftOverride, setDraftOverride] = useState<DraftRecordRef | undefined>(
 		latest.inlineDraft,
 	);
@@ -555,90 +560,122 @@ export function ConversationDetailView(props: {
 			? [{ ...latest, inlineDraft }, ...props.thread.turns.slice(1)]
 			: props.thread.turns;
 
+	const hasDefaultMetadata = Boolean(
+		inlineDraft ||
+			latest.results.length > 0 ||
+			latest.images.length > 0 ||
+			latest.screenContext?.activeTab,
+	);
+
+	const detailMetadata =
+		hasDefaultMetadata || showInlineTelemetry ? (
+			<Detail.Metadata>
+				{showInlineTelemetry && (
+					<>
+						<Detail.Metadata.Label title="Status" text={status} />
+						{latest.statusNote && (
+							<Detail.Metadata.Label title="Route" text={latest.statusNote} />
+						)}
+						{latest.trace && (
+							<Detail.Metadata.Label
+								title="Model & Time"
+								text={`${latest.trace.model} · ${latest.trace.totalMs ?? "—"} ms`}
+							/>
+						)}
+						<Detail.Metadata.Label
+							title="Turns"
+							text={String(props.thread.turns.length)}
+						/>
+						{latest.localDocs && latest.localDocs.length > 0 && (
+							<Detail.Metadata.Label
+								title="Local Files"
+								text={latest.localDocs.slice(0, 2).map((d) => d.title).join(", ")}
+							/>
+						)}
+						{latest.localMessages && latest.localMessages.length > 0 && (
+							<Detail.Metadata.Label
+								title="Messages"
+								text={`${latest.localMessages.length} synced`}
+							/>
+						)}
+						{latest.screenContext?.window && (
+							<Detail.Metadata.Label
+								title="Window"
+								text={latest.screenContext.window.className}
+							/>
+						)}
+						{latest.screenContext?.terminal?.cwd && (
+							<Detail.Metadata.Label
+								title="Directory"
+								text={latest.screenContext.terminal.cwd}
+							/>
+						)}
+					</>
+				)}
+				{latest.screenContext?.activeTab && (
+					<Detail.Metadata.Link
+						title="Tab"
+						target={latest.screenContext.activeTab.url}
+						text={extractDomain(latest.screenContext.activeTab.url)}
+					/>
+				)}
+				{latest.images.length > 0 && (
+					<Detail.Metadata.Label
+						title="Images"
+						text={`${latest.images.length} · Ctrl+I`}
+					/>
+				)}
+				{inlineDraft && (
+					<>
+						{showInlineTelemetry && <Detail.Metadata.Separator />}
+						<Detail.Metadata.Label
+							title="Draft"
+							text={draftStatus ?? inlineDraft.status}
+						/>
+						<Detail.Metadata.Label
+							title="To"
+							text={inlineDraft.to.join(", ")}
+						/>
+						{inlineDraft.cc.length > 0 && (
+							<Detail.Metadata.Label
+								title="Cc"
+								text={inlineDraft.cc.join(", ")}
+							/>
+						)}
+						<Detail.Metadata.Label
+							title="Subject"
+							text={inlineDraft.subject}
+						/>
+						{inlineDraft.attachments.length > 0 && (
+							<Detail.Metadata.Label
+								title="Attachments"
+								text={`${inlineDraft.attachments.length} file(s)`}
+							/>
+						)}
+					</>
+				)}
+				{latest.results.length > 0 && (
+					<>
+						{(Boolean(inlineDraft) || showInlineTelemetry) && <Detail.Metadata.Separator />}
+						{latest.results.map((r, idx) => (
+							<Detail.Metadata.Link
+								key={r.url}
+								title={`[${idx + 1}]`}
+								target={r.url}
+								text={extractDomain(r.url)}
+							/>
+						))}
+					</>
+				)}
+			</Detail.Metadata>
+		) : undefined;
+
 	return (
 		<Detail
 			isLoading={isLoading}
 			navigationTitle={latest.screenContext ? "omafind · Ask Screen" : "omafind"}
 			markdown={formatThreadMarkdown(activeThreadTurns, draftStatus)}
-			metadata={
-				<Detail.Metadata>
-					<Detail.Metadata.Label title="Status" text={status} />
-					{latest.statusNote && (
-						<Detail.Metadata.Label title="Route" text={latest.statusNote} />
-					)}
-					<Detail.Metadata.Label
-						title="Turns"
-						text={String(props.thread.turns.length)}
-					/>
-					{latest.localDocs && latest.localDocs.length > 0 && (
-						<Detail.Metadata.Label
-							title="Local Files"
-							text={latest.localDocs.slice(0, 2).map((d) => d.title).join(", ")}
-						/>
-					)}
-					{latest.localMessages && latest.localMessages.length > 0 && (
-						<Detail.Metadata.Label
-							title="Messages"
-							text={`${latest.localMessages.length} synced`}
-						/>
-					)}
-					{latest.screenContext?.window && (
-						<Detail.Metadata.Label
-							title="Window"
-							text={latest.screenContext.window.className}
-						/>
-					)}
-					{latest.screenContext?.terminal?.cwd && (
-						<Detail.Metadata.Label
-							title="Directory"
-							text={latest.screenContext.terminal.cwd}
-						/>
-					)}
-					{latest.screenContext?.activeTab && (
-						<Detail.Metadata.Link
-							title="Tab"
-							target={latest.screenContext.activeTab.url}
-							text={extractDomain(latest.screenContext.activeTab.url)}
-						/>
-					)}
-					{latest.images.length > 0 && (
-						<Detail.Metadata.Label
-							title="Images"
-							text={`${latest.images.length} · Ctrl+I`}
-						/>
-					)}
-					{inlineDraft && (
-						<>
-							<Detail.Metadata.Separator />
-							<Detail.Metadata.Label
-								title="Draft"
-								text={draftStatus ?? inlineDraft.status}
-							/>
-							<Detail.Metadata.Label
-								title="To"
-								text={inlineDraft.to.join(", ")}
-							/>
-							<Detail.Metadata.Label
-								title="Subject"
-								text={inlineDraft.subject}
-							/>
-						</>
-					)}
-					{latest.results.length > 0 && (
-						<>
-							<Detail.Metadata.Separator />
-							{latest.results.map((r, idx) => (
-								<Detail.Metadata.Link
-									key={r.url}
-									title={`[${idx + 1}]`}
-									target={r.url}
-									text={extractDomain(r.url)}
-								/>
-							))}
-						</>
-					)}
-				</Detail.Metadata>
-			}
+			metadata={detailMetadata}
 			actions={
 				<ActionPanel>
 					{draftActionable && inlineDraft && (
@@ -770,18 +807,6 @@ export function ConversationDetailView(props: {
 						}
 					/>
 					<Action
-						title="Continue in Antigravity (agy)"
-						icon={Icon.Terminal}
-						shortcut={{ modifiers: ["ctrl", "shift"], key: "g" }}
-						onAction={() =>
-							void launchAgyHandoff({
-								query: latest.query,
-								screenContext: latest.screenContext,
-								thread: props.thread,
-							})
-						}
-					/>
-					<Action
 						title="Regenerate"
 						icon={Icon.ArrowClockwise}
 						shortcut={{ modifiers: ["ctrl"], key: "r" }}
@@ -811,13 +836,26 @@ export function ConversationDetailView(props: {
 							}
 						/>
 					)}
-					<Action.OpenInBrowser
-						title="Open in Google"
-						url={`https://www.google.com/search?q=${encodeURIComponent(latest.query)}`}
-					/>
-					<Action
-						title="Preferences"
-						onAction={openExtensionPreferences}
+					<AdvancedMenu
+						observabilityProps={{
+							title: "Observability · Conversation",
+							thread: props.thread,
+							turn: { ...latest, inlineDraft },
+						}}
+						inlineTelemetryShown={showInlineTelemetry}
+						onToggleInlineTelemetry={() => setShowInlineTelemetry((v) => !v)}
+						onAskHandoff={() =>
+							void handoffQuery(latest.query, {
+								screenContext: latest.screenContext,
+								thread: props.thread,
+							})
+						}
+						extraItems={
+							<Action.OpenInBrowser
+								title="Open in Google"
+								url={`https://www.google.com/search?q=${encodeURIComponent(latest.query)}`}
+							/>
+						}
 					/>
 				</ActionPanel>
 			}

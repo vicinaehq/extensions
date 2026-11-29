@@ -11,16 +11,14 @@ import {
 import { homedir } from "node:os";
 import { useCallback, useEffect, useState } from "react";
 import {
-	type DaemonStatus,
 	type DocumentHit,
 	type MessageHit,
-	getDaemonStatus,
-	launchAgyHandoff,
 	searchPersonalDocuments,
 	searchPersonalMessages,
 	triggerEmailSync,
 	triggerReindex,
 } from "./daemon";
+import { AdvancedMenu, handoffQuery } from "./observability";
 
 const SCOPE_FILTERS = [
 	{ id: "all", title: "All Sources (Files + Email + WhatsApp)" },
@@ -55,23 +53,13 @@ function formatSentTime(epochSec: number): string {
 	return new Date(epochSec * 1000).toLocaleDateString();
 }
 
-function buildDocDetailMarkdown(hit: DocumentHit, status: DaemonStatus | null): string {
+function buildDocDetailMarkdown(hit: DocumentHit): string {
 	const displayPath = shortenHome(hit.path);
-	const sensitivityNote =
-		hit.sensitivity === "private_local"
-			? "`private_local` (stays offline — blocked from cloud MCP)"
-			: `\`${hit.sensitivity}\``;
-	const statsFooter = status
-		? `\n\n---\n_Index: ${status.stats.document_count} docs · ${status.stats.message_count} messages (${status.daemonRunning ? "live daemon" : "cached DB"})_`
-		: "";
-
 	return [
 		`### ${hit.title}`,
-		`**Path:** \`${displayPath}\` *(lines ${hit.start_line}–${hit.end_line})*`,
-		`**Type:** \`${hit.source_type}\` · **Sensitivity:** ${sensitivityNote}`,
+		`\`${displayPath}\``,
 		"---",
 		hit.snippet || "_No preview snippet available._",
-		statsFooter,
 	].join("\n\n");
 }
 
@@ -79,7 +67,7 @@ function buildMsgDetailMarkdown(msg: MessageHit): string {
 	const parts = [
 		`### ${msg.subject || "(No Subject)"}`,
 		`**From:** ${msg.sender}`,
-		`**Folder:** \`${msg.chat_or_folder}\` · **Date:** ${formatSentTime(msg.sent_at)} · **Sensitivity:** \`${msg.sensitivity}\``,
+		`**Folder:** ${msg.chat_or_folder} · **Date:** ${formatSentTime(msg.sent_at)}`,
 	];
 	if (msg.attachments.length > 0) {
 		parts.push(`**Attachments:** ${msg.attachments.join(", ")}`);
@@ -93,7 +81,6 @@ export default function SearchPersonalContextCommand(props: LaunchProps) {
 	const [scope, setScope] = useState("all");
 	const [docHits, setDocHits] = useState<DocumentHit[]>([]);
 	const [msgHits, setMsgHits] = useState<MessageHit[]>([]);
-	const [status, setStatus] = useState<DaemonStatus | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -144,10 +131,6 @@ export default function SearchPersonalContextCommand(props: LaunchProps) {
 	}, []);
 
 	useEffect(() => {
-		void getDaemonStatus().then(setStatus);
-	}, []);
-
-	useEffect(() => {
 		const timer = setTimeout(() => {
 			void runSearch(query, scope);
 		}, 80);
@@ -164,7 +147,6 @@ export default function SearchPersonalContextCommand(props: LaunchProps) {
 			toast.style = Toast.Style.Success;
 			toast.title = "Index Updated";
 			toast.message = msg;
-			void getDaemonStatus().then(setStatus);
 			void runSearch(query, scope);
 		} catch (err) {
 			toast.style = Toast.Style.Failure;
@@ -183,7 +165,6 @@ export default function SearchPersonalContextCommand(props: LaunchProps) {
 			toast.style = Toast.Style.Success;
 			toast.title = "Email Synced";
 			toast.message = msg;
-			void getDaemonStatus().then(setStatus);
 			void runSearch(query, scope);
 		} catch (err) {
 			toast.style = Toast.Style.Failure;
@@ -193,6 +174,12 @@ export default function SearchPersonalContextCommand(props: LaunchProps) {
 	};
 
 	const hasAny = docHits.length > 0 || msgHits.length > 0;
+	const obsProps = {
+		title: "Observability · Personal Context",
+		docs: docHits,
+		messages: msgHits,
+		onRefreshParent: () => void runSearch(query, scope),
+	};
 
 	return (
 		<List
@@ -203,7 +190,7 @@ export default function SearchPersonalContextCommand(props: LaunchProps) {
 			onSearchTextChange={setQuery}
 			searchBarPlaceholder="Search files, PDFs, notes, and emails..."
 			searchBarAccessory={
-				<List.Dropdown tooltip="Filter indexed scope" value={scope} onChange={setScope}>
+				<List.Dropdown tooltip="Filter source" value={scope} onChange={setScope}>
 					{SCOPE_FILTERS.map((f) => (
 						<List.Dropdown.Item key={f.id} title={f.title} value={f.id} />
 					))}
@@ -214,7 +201,6 @@ export default function SearchPersonalContextCommand(props: LaunchProps) {
 				<List.Section title="Documents & Notes">
 					{docHits.map((hit) => {
 						const shortPath = shortenHome(hit.path);
-						const isPrivate = hit.sensitivity === "private_local";
 						return (
 							<List.Item
 								key={hit.path}
@@ -223,40 +209,23 @@ export default function SearchPersonalContextCommand(props: LaunchProps) {
 								subtitle={shortPath}
 								icon={{
 									source: sourceIcon(hit.source_type),
-									tintColor: isPrivate ? Color.Orange : Color.Blue,
+									tintColor: Color.Blue,
 								}}
-								accessories={[
-									...(isPrivate ? [{ tag: { value: "Private", color: Color.Orange } }] : []),
-									{ text: `L${hit.start_line}–${hit.end_line}` },
-								]}
-								detail={<List.Item.Detail markdown={buildDocDetailMarkdown(hit, status)} />}
+								detail={<List.Item.Detail markdown={buildDocDetailMarkdown(hit)} />}
 								actions={
 									<ActionPanel>
 										<Action.Open title="Open File" target={hit.path} />
-										<Action
-											title="Continue in Antigravity (agy)"
-											icon={Icon.Terminal}
-											shortcut={{ modifiers: ["ctrl", "shift"], key: "g" }}
-											onAction={() =>
-												void launchAgyHandoff({
-													query: query.trim() || `Analyze ${shortPath}`,
-													documents: [hit],
-												})
-											}
-										/>
 										<Action.CopyToClipboard title="Copy Path" content={hit.path} />
 										<Action.CopyToClipboard title="Copy Snippet" content={hit.snippet} />
-										<Action
-											title="Reindex Local Files"
-											icon={Icon.ArrowClockwise}
-											shortcut={{ modifiers: ["ctrl"], key: "r" }}
-											onAction={() => void handleReindex()}
-										/>
-										<Action
-											title="Sync Email Now"
-											icon={Icon.Envelope}
-											shortcut={{ modifiers: ["ctrl"], key: "e" }}
-											onAction={() => void handleSyncEmail()}
+										<AdvancedMenu
+											observabilityProps={{ ...obsProps, docs: [hit] }}
+											onReindex={() => void handleReindex()}
+											onSyncEmail={() => void handleSyncEmail()}
+											onAskHandoff={() =>
+												void handoffQuery(query.trim() || `Analyze ${shortPath}`, {
+													docs: [hit],
+												})
+											}
 										/>
 									</ActionPanel>
 								}
@@ -268,52 +237,43 @@ export default function SearchPersonalContextCommand(props: LaunchProps) {
 
 			{msgHits.length > 0 && (
 				<List.Section title="Email & WhatsApp">
-					{msgHits.map((msg) => {
-						const isPrivate = msg.sensitivity === "private_local";
-						return (
-							<List.Item
-								key={msg.id}
-								id={`msg:${msg.id}`}
-								title={msg.subject || msg.chat_or_folder || "(Message)"}
-								subtitle={msg.sender}
-								icon={{
-									source:
-										msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope,
-									tintColor: isPrivate ? Color.Orange : Color.Green,
-								}}
-								accessories={[
-									{ text: msg.chat_or_folder },
-									{ text: formatSentTime(msg.sent_at) },
-								]}
-								detail={<List.Item.Detail markdown={buildMsgDetailMarkdown(msg)} />}
-								actions={
-									<ActionPanel>
-										<Action
-											title="Continue in Antigravity (agy)"
-											icon={Icon.Terminal}
-											shortcut={{ modifiers: ["ctrl", "shift"], key: "g" }}
-											onAction={() =>
-												void launchAgyHandoff({
-													query:
-														query.trim() ||
-														`Inspect thread ${msg.thread_id} ("${msg.subject}")`,
-													messages: [msg],
-												})
-											}
-										/>
-										<Action.CopyToClipboard title="Copy Snippet" content={msg.snippet} />
-										<Action.CopyToClipboard title="Copy Thread ID" content={msg.thread_id} />
-										<Action
-											title="Sync Email Now"
-											icon={Icon.Envelope}
-											shortcut={{ modifiers: ["ctrl"], key: "e" }}
-											onAction={() => void handleSyncEmail()}
-										/>
-									</ActionPanel>
-								}
-							/>
-						);
-					})}
+					{msgHits.map((msg) => (
+						<List.Item
+							key={msg.id}
+							id={`msg:${msg.id}`}
+							title={msg.subject || msg.chat_or_folder || "(Message)"}
+							subtitle={msg.sender}
+							icon={{
+								source: msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope,
+								tintColor: Color.Green,
+							}}
+							accessories={[{ text: formatSentTime(msg.sent_at) }]}
+							detail={<List.Item.Detail markdown={buildMsgDetailMarkdown(msg)} />}
+							actions={
+								<ActionPanel>
+									<Action.CopyToClipboard title="Copy Snippet" content={msg.snippet} />
+									<AdvancedMenu
+										observabilityProps={{ ...obsProps, messages: [msg] }}
+										onReindex={() => void handleReindex()}
+										onSyncEmail={() => void handleSyncEmail()}
+										onAskHandoff={() =>
+											void handoffQuery(
+												query.trim() ||
+													`Inspect thread ${msg.thread_id} ("${msg.subject}")`,
+												{ messages: [msg] },
+											)
+										}
+										extraItems={
+											<Action.CopyToClipboard
+												title="Copy Thread ID"
+												content={msg.thread_id}
+											/>
+										}
+									/>
+								</ActionPanel>
+							}
+						/>
+					))}
 				</List.Section>
 			)}
 
@@ -322,7 +282,7 @@ export default function SearchPersonalContextCommand(props: LaunchProps) {
 					title={errorMsg ? "Index Unavailable" : "No Matching Context"}
 					description={
 						errorMsg ??
-						"Try different keywords, run Reindex Local Files (Ctrl+R), or Sync Email (Ctrl+E)."
+						"Try different keywords, or open Actions → Advanced to reindex or inspect status."
 					}
 					icon={Icon.MagnifyingGlass}
 					actions={
@@ -338,14 +298,12 @@ export default function SearchPersonalContextCommand(props: LaunchProps) {
 								shortcut={{ modifiers: ["ctrl"], key: "e" }}
 								onAction={() => void handleSyncEmail()}
 							/>
-							{query.trim() ? (
-								<Action
-									title="Ask Antigravity (agy)"
-									icon={Icon.Terminal}
-									shortcut={{ modifiers: ["ctrl", "shift"], key: "g" }}
-									onAction={() => void launchAgyHandoff({ query: query.trim() })}
-								/>
-							) : null}
+							<AdvancedMenu
+								observabilityProps={obsProps}
+								onAskHandoff={
+									query.trim() ? () => void handoffQuery(query.trim()) : undefined
+								}
+							/>
 						</ActionPanel>
 					}
 				/>

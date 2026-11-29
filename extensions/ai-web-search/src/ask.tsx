@@ -6,21 +6,24 @@ import {
 	type LaunchProps,
 	List,
 	Toast,
-	openExtensionPreferences,
 	showToast,
 } from "@vicinae/api";
 import { homedir } from "node:os";
 import { useEffect, useRef, useState } from "react";
 import { prefersLocalOnly, warmOllamaModel } from "./api";
-import { ConversationDetailView, EditDraftForm, HistoryThreadItem } from "./components";
+import {
+	ConversationDetailView,
+	EditDraftForm,
+	HistoryThreadItem,
+	formatRelativeTime,
+} from "./components";
 import {
 	type DraftRecord,
 	type UnifiedQueryResponse,
-	launchAgyHandoff,
-	openAppLauncher,
 	resolveDraft,
 	unifiedQuery,
 } from "./daemon";
+import { AdvancedMenu, handoffQuery } from "./observability";
 import { useChatController } from "./use-chat";
 
 function shortenHome(fullPath: string): string {
@@ -101,12 +104,6 @@ export default function AskWebCommand(props: LaunchProps) {
 	const docs = unified?.docs ?? [];
 	const messages = unified?.messages ?? [];
 	const drafts = unified?.drafts ?? [];
-	const isPrivate = unified?.max_sensitivity === "private_local";
-	const routeTag = isPrivate
-		? unified?.ollama.reachable
-			? { value: "Private · Ollama", color: Color.Green }
-			: { value: "Private · Local", color: Color.Orange }
-		: { value: "Auto · Context + Web", color: Color.Blue };
 
 	const handleDraftDecision = async (draft: DraftRecord, approve: boolean) => {
 		const toast = await showToast({
@@ -141,23 +138,30 @@ export default function AskWebCommand(props: LaunchProps) {
 	const hasItemsBelow =
 		drafts.length > 0 || docs.length > 0 || messages.length > 0 || filteredHistory.length > 0;
 
-	const submitTitle = trimmed
-		? prefersLocalOnly(trimmed)
-			? "Ask Private Local AI"
-			: isPrivate
-				? "Ask Hybrid (Local + Web)"
-				: "Ask AI"
-		: "Type a question or keyword above...";
+	const submitTitle = trimmed ? "Ask AI" : "Ask a question or search below...";
 
-	const summaryLines = [
-		`### ${submitTitle}`,
-		trimmed
-			? `**Route:** ${routeTag.value}`
-			: "**Unified Index:** Desktop, Documents, Email, WhatsApp & Saved Chats",
-		`- **Documents:** ${docs.length} match${docs.length === 1 ? "" : "es"}`,
-		`- **Messages:** ${messages.length} match${messages.length === 1 ? "" : "es"}`,
-		`- **Pending Drafts:** ${drafts.length}`,
-	].join("\n\n");
+	const contextNames: string[] = [
+		...docs.slice(0, 3).map((d) => d.title),
+		...messages.slice(0, 2).map((m) => m.subject || m.sender),
+	].filter(Boolean);
+
+	const submitPreview = trimmed
+		? contextNames.length > 0
+			? `### Ask AI\n\nWill include matching context: ${contextNames.map((n) => `**${n}**`).join(", ")}.`
+			: `### Ask AI\n\nPress \`Enter\` to answer **${trimmed}**.`
+		: "### omafind\n\nType a question above, or choose a draft, file, message, or past chat below.";
+
+	const advancedObsProps = {
+		unified,
+		docs,
+		messages,
+		pendingDrafts: drafts,
+		onRefreshParent: () => {
+			void unifiedQuery(trimmed, 6).then((r) => {
+				if (r) setUnified(r);
+			});
+		},
+	};
 
 	return (
 		<List
@@ -166,60 +170,45 @@ export default function AskWebCommand(props: LaunchProps) {
 			navigationTitle="omafind"
 			searchText={directQuery}
 			onSearchTextChange={setDirectQuery}
-			searchBarPlaceholder="Ask anything, search Desktop/Documents/Emails/WhatsApp..."
+			searchBarPlaceholder="Ask anything or search files, emails & chats..."
 		>
 			<List.Item
 				id="submit-initial"
 				title={submitTitle}
 				icon={{ source: Icon.Stars, tintColor: Color.Purple }}
-				accessories={trimmed ? [{ tag: routeTag }] : []}
-				detail={hasItemsBelow ? <List.Item.Detail markdown={summaryLines} /> : undefined}
+				detail={hasItemsBelow ? <List.Item.Detail markdown={submitPreview} /> : undefined}
 				actions={
 					<ActionPanel>
 						<Action
-							title={
-								prefersLocalOnly(trimmed)
-									? "Ask Local Context (Private)"
-									: isPrivate
-										? "Ask With Private + Web Hybrid"
-										: "Ask With Context + Web"
-							}
-							icon={prefersLocalOnly(trimmed) ? Icon.Lock : Icon.ArrowRight}
+							title="Ask AI"
+							icon={Icon.ArrowRight}
 							onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
 						/>
 						<Action
-							title={prefersLocalOnly(trimmed) ? "Include Web Results Too" : "Ask Using Local Context Only"}
+							title={prefersLocalOnly(trimmed) ? "Include Web Results" : "Use Local Context Only"}
 							icon={prefersLocalOnly(trimmed) ? Icon.Globe01 : Icon.Lock}
 							shortcut={{ modifiers: ["ctrl"], key: "return" }}
 							onAction={() => submitUnified(prefersLocalOnly(trimmed))}
 						/>
-						{trimmed && (
-							<Action
-								title="Continue in Antigravity (agy)"
-								icon={Icon.Terminal}
-								shortcut={{ modifiers: ["ctrl", "shift"], key: "g" }}
-								onAction={() =>
-									void launchAgyHandoff({
-										query: trimmed,
-										documents: docs,
-										messages,
-									})
-								}
-							/>
-						)}
 						{trimmed && (
 							<Action.OpenInBrowser
 								title="Open in Google"
 								url={`https://www.google.com/search?q=${encodeURIComponent(trimmed)}`}
 							/>
 						)}
-						<Action
-							title="Open App Launcher (SUPER+ALT+Q)"
-							icon={Icon.AppWindowGrid3x3}
-							shortcut={{ modifiers: ["ctrl"], key: "l" }}
-							onAction={() => void openAppLauncher()}
+						<AdvancedMenu
+							observabilityProps={advancedObsProps}
+							showAppLauncher
+							onAskHandoff={
+								trimmed
+									? () =>
+											void handoffQuery(trimmed, {
+												docs,
+												messages,
+											})
+									: undefined
+							}
 						/>
-						<Action title="Preferences" onAction={openExtensionPreferences} />
 					</ActionPanel>
 				}
 			/>
@@ -233,7 +222,11 @@ export default function AskWebCommand(props: LaunchProps) {
 							title={d.subject || "(No Subject)"}
 							subtitle={`To: ${d.to.join(", ")}`}
 							icon={{ source: Icon.Envelope, tintColor: Color.Orange }}
-							accessories={[{ tag: { value: "Confirm Send", color: Color.Orange } }]}
+							accessories={
+								d.status === "awaiting_ui"
+									? [{ tag: { value: "Confirm Send", color: Color.Orange } }]
+									: []
+							}
 							detail={
 								<List.Item.Detail
 									markdown={`### ${d.subject}\n**To:** ${d.to.join(", ")}${d.cc.length > 0 ? `  \n**Cc:** ${d.cc.join(", ")}` : ""}\n\n---\n\n${d.body}`}
@@ -277,6 +270,7 @@ export default function AskWebCommand(props: LaunchProps) {
 										shortcut={{ modifiers: ["ctrl"], key: "x" }}
 										onAction={() => void handleDraftDecision(d, false)}
 									/>
+									<AdvancedMenu observabilityProps={advancedObsProps} showAppLauncher />
 								</ActionPanel>
 							}
 						/>
@@ -298,10 +292,9 @@ export default function AskWebCommand(props: LaunchProps) {
 									source: doc.source_type === "pdf" ? Icon.Book : Icon.Text,
 									tintColor: Color.Blue,
 								}}
-								accessories={[{ text: `L${doc.start_line}–${doc.end_line}` }]}
 								detail={
 									<List.Item.Detail
-										markdown={`### ${doc.title}\n\`${shortPath}\` *(lines ${doc.start_line}–${doc.end_line})*\n\n---\n\n${doc.snippet}`}
+										markdown={`### ${doc.title}\n\`${shortPath}\`\n\n---\n\n${doc.snippet}`}
 									/>
 								}
 								actions={
@@ -322,6 +315,15 @@ export default function AskWebCommand(props: LaunchProps) {
 											}}
 										/>
 										<Action.CopyToClipboard title="Copy Path" content={doc.path} />
+										<AdvancedMenu
+											observabilityProps={{ ...advancedObsProps, docs: [doc] }}
+											showAppLauncher
+											onAskHandoff={() =>
+												void handoffQuery(trimmed || `Analyze ${shortPath}`, {
+													docs: [doc],
+												})
+											}
+										/>
 									</ActionPanel>
 								}
 							/>
@@ -342,7 +344,11 @@ export default function AskWebCommand(props: LaunchProps) {
 								source: msg.connector === "whatsapp" ? Icon.SpeechBubble : Icon.Envelope,
 								tintColor: Color.Green,
 							}}
-							accessories={[{ tag: { value: msg.connector, color: Color.SecondaryText } }]}
+							accessories={
+								msg.sent_at
+									? [{ text: formatRelativeTime(msg.sent_at * 1000) }]
+									: []
+							}
 							detail={
 								<List.Item.Detail
 									markdown={`### ${msg.subject || msg.chat_or_folder}\n**From:** ${msg.sender}\n\n---\n\n${msg.snippet}`}
@@ -364,6 +370,16 @@ export default function AskWebCommand(props: LaunchProps) {
 										}}
 									/>
 									<Action.CopyToClipboard title="Copy Snippet" content={msg.snippet} />
+									<AdvancedMenu
+										observabilityProps={{ ...advancedObsProps, messages: [msg] }}
+										showAppLauncher
+										onAskHandoff={() =>
+											void handoffQuery(
+												trimmed || `Inspect message "${msg.subject}"`,
+												{ messages: [msg] },
+											)
+										}
+									/>
 								</ActionPanel>
 							}
 						/>
@@ -380,6 +396,12 @@ export default function AskWebCommand(props: LaunchProps) {
 							onResume={() => openThread(item)}
 							onDelete={removeThread}
 							onClearAll={clearAllThreads}
+							extraActions={
+								<AdvancedMenu
+									observabilityProps={{ ...advancedObsProps, thread: item }}
+									showAppLauncher
+								/>
+							}
 						/>
 					))}
 				</List.Section>
