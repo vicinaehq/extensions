@@ -33,6 +33,20 @@ const REASONING_VERB_RE =
 	/\b(compare|discrepanc|diff(?:erence)?|summariz|explain|why|draft|write|reply|analy[sz]|calculat|convert|how\s+to)\b/i;
 const DRAFT_INTENT_RE =
 	/\b(draft|write|compose|reply|send)\b[\s\S]*\b(email|mail|reply)\b|\b(email|mail)\s+to\b/i;
+const QUESTION_START_RE =
+	/^\s*(what|why|how|when|where|who|which|is|are|can|could|should|would|do|does|did|tell\s+me|help\s+me|generate|create)\b/i;
+
+export function isExplicitAiPrompt(query: string): boolean {
+	const trimmed = query.trim();
+	if (!trimmed) return false;
+	return (
+		trimmed.endsWith("?") ||
+		QUESTION_START_RE.test(trimmed) ||
+		REASONING_VERB_RE.test(trimmed) ||
+		DRAFT_INTENT_RE.test(trimmed) ||
+		trimmed.split(/\s+/).length >= 6
+	);
+}
 
 export const STATIC_SYSTEM_PROMPT = [
 	"You are omafind inside a sharp, minimal Linux desktop launcher.",

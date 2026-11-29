@@ -1,7 +1,7 @@
 import { Action, ActionPanel, Color, Icon, type LaunchProps, List, Toast, showToast } from "@vicinae/api";
 import { homedir } from "node:os";
 import { useEffect, useRef, useState } from "react";
-import { prefersLocalOnly, warmOllamaModel } from "./api";
+import { isExplicitAiPrompt, prefersLocalOnly, warmOllamaModel } from "./api";
 import {
 	ChatHistoryView,
 	ConversationDetailView,
@@ -104,7 +104,6 @@ export default function AskWebCommand(props: LaunchProps) {
 			)
 		: [];
 
-	// Merge FTS5/vector-indexed chat artifacts with in-memory history matches (deduplicated)
 	const seenThreadIds = new Set<string>();
 	const matchingThreads = [];
 	for (const art of artifacts) {
@@ -136,6 +135,12 @@ export default function AskWebCommand(props: LaunchProps) {
 
 	const idleRecentHistory = !trimmed ? history.slice(0, 3) : [];
 	const visibleHistory = isSearchingLocal ? matchingThreads.slice(0, 5) : idleRecentHistory;
+	const hasSearchMatches =
+		filteredDrafts.length > 0 ||
+		docs.length > 0 ||
+		messages.length > 0 ||
+		visibleHistory.length > 0;
+	const showAiFirst = Boolean(trimmed) && isExplicitAiPrompt(trimmed);
 
 	const handleDraftDecision = async (draft: DraftRecord, approve: boolean) => {
 		const toast = await showToast({
@@ -179,6 +184,46 @@ export default function AskWebCommand(props: LaunchProps) {
 		},
 	};
 
+	const askActions = (
+		<ActionPanel>
+			<Action
+				title="Ask AI"
+				icon={Icon.ArrowRight}
+				onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
+			/>
+			<Action
+				title={prefersLocalOnly(trimmed) ? "Include Web Results" : "Use Local Context Only"}
+				icon={prefersLocalOnly(trimmed) ? Icon.Globe01 : Icon.Lock}
+				shortcut={{ modifiers: ["ctrl"], key: "return" }}
+				onAction={() => submitUnified(prefersLocalOnly(trimmed))}
+			/>
+			<Action.OpenInBrowser
+				title="Open in Google"
+				url={`https://www.google.com/search?q=${encodeURIComponent(trimmed)}`}
+			/>
+			<AdvancedMenu
+				observabilityProps={advancedObsProps}
+				showAppLauncher
+				onAskHandoff={() =>
+					void handoffQuery(trimmed, {
+						docs,
+						messages,
+					})
+				}
+			/>
+		</ActionPanel>
+	);
+
+	const askAiRow = trimmed ? (
+		<List.Item
+			id="submit-initial"
+			title="Ask AI"
+			subtitle={hasSearchMatches ? "Process query with AI layer" : "Press Enter to answer"}
+			icon={{ source: Icon.Stars, tintColor: Color.Purple }}
+			actions={askActions}
+		/>
+	) : null;
+
 	return (
 		<List
 			filtering={false}
@@ -186,45 +231,10 @@ export default function AskWebCommand(props: LaunchProps) {
 			navigationTitle="omafind"
 			searchText={directQuery}
 			onSearchTextChange={setDirectQuery}
-			searchBarPlaceholder="Ask AI or search files, emails, messages, drafts & chats..."
+			searchBarPlaceholder="Search local context or type a command & press Enter..."
+			actions={trimmed ? askActions : undefined}
 		>
-			{trimmed ? (
-				<List.Item
-					id="submit-initial"
-					title="Ask AI"
-					subtitle="Press Enter to answer"
-					icon={{ source: Icon.Stars, tintColor: Color.Purple }}
-					actions={
-						<ActionPanel>
-							<Action
-								title="Ask AI"
-								icon={Icon.ArrowRight}
-								onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
-							/>
-							<Action
-								title={prefersLocalOnly(trimmed) ? "Include Web Results" : "Use Local Context Only"}
-								icon={prefersLocalOnly(trimmed) ? Icon.Globe01 : Icon.Lock}
-								shortcut={{ modifiers: ["ctrl"], key: "return" }}
-								onAction={() => submitUnified(prefersLocalOnly(trimmed))}
-							/>
-							<Action.OpenInBrowser
-								title="Open in Google"
-								url={`https://www.google.com/search?q=${encodeURIComponent(trimmed)}`}
-							/>
-							<AdvancedMenu
-								observabilityProps={advancedObsProps}
-								showAppLauncher
-								onAskHandoff={() =>
-									void handoffQuery(trimmed, {
-										docs,
-										messages,
-									})
-								}
-							/>
-						</ActionPanel>
-					}
-				/>
-			) : null}
+			{showAiFirst ? askAiRow : null}
 
 			{!trimmed && (
 				<List.Section title="Menu">
@@ -335,6 +345,12 @@ export default function AskWebCommand(props: LaunchProps) {
 										}
 									/>
 									<Action
+										title="Ask AI About Query"
+										icon={Icon.Stars}
+										shortcut={{ modifiers: ["ctrl"], key: "return" }}
+										onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
+									/>
+									<Action
 										title="Send Draft As-Is"
 										icon={Icon.Envelope}
 										shortcut={{ modifiers: ["ctrl", "shift"], key: "return" }}
@@ -377,18 +393,10 @@ export default function AskWebCommand(props: LaunchProps) {
 									<ActionPanel>
 										<Action.Open title="Open File" target={doc.path} />
 										<Action
-											title="Ask AI About File"
+											title="Ask AI"
 											icon={Icon.Stars}
 											shortcut={{ modifiers: ["ctrl"], key: "return" }}
-											onAction={() => {
-												const q = trimmed || `Summarize ${doc.title}`;
-												setDirectQuery("");
-												void runTurn(q, "new", {
-													useWeb: false,
-													localDocs: [doc],
-													ollama: unified?.ollama,
-												});
-											}}
+											onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
 										/>
 										<Action.CopyToClipboard title="Copy Path" content={doc.path} />
 										<AdvancedMenu
@@ -435,6 +443,12 @@ export default function AskWebCommand(props: LaunchProps) {
 											});
 										}}
 									/>
+									<Action
+										title="Ask AI"
+										icon={Icon.ArrowRight}
+										shortcut={{ modifiers: ["ctrl"], key: "return" }}
+										onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
+									/>
 									<Action.CopyToClipboard title="Copy Snippet" content={msg.snippet} />
 									<AdvancedMenu
 										observabilityProps={{ ...advancedObsProps, messages: [msg] }}
@@ -464,14 +478,37 @@ export default function AskWebCommand(props: LaunchProps) {
 							onDelete={removeThread}
 							onClearAll={clearAllThreads}
 							extraActions={
-								<AdvancedMenu
-									observabilityProps={{ ...advancedObsProps, thread: item }}
-									showAppLauncher
-								/>
+								<>
+									{trimmed ? (
+										<Action
+											title="Ask AI"
+											icon={Icon.Stars}
+											shortcut={{ modifiers: ["ctrl"], key: "return" }}
+											onAction={() => submitUnified(!prefersLocalOnly(trimmed))}
+										/>
+									) : null}
+									<AdvancedMenu
+										observabilityProps={{ ...advancedObsProps, thread: item }}
+										showAppLauncher
+									/>
+								</>
 							}
 						/>
 					))}
 				</List.Section>
+			)}
+
+			{trimmed && !showAiFirst && hasSearchMatches && (
+				<List.Section title="AI">{askAiRow}</List.Section>
+			)}
+
+			{trimmed && !hasSearchMatches && !showAiFirst && (
+				<List.EmptyView
+					title="No matching local context"
+					description="Press Enter to ask AI"
+					icon={{ source: Icon.Stars, tintColor: Color.Purple }}
+					actions={askActions}
+				/>
 			)}
 		</List>
 	);
