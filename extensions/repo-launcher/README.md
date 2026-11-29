@@ -9,7 +9,7 @@ Run **Search Repos** (or type `code`) from Vicinae and search by repo name or pa
 | Action | Key |
 |---|---|
 | Open in editor (VS Code by default) | `Enter` |
-| Open in terminal | `Ctrl+T` or `Shift+Enter` |
+| Open in terminal | `Ctrl+T` |
 | Open in Herdr (if enabled) | `Ctrl+H` |
 | Show in file manager | `Ctrl+O` |
 | Copy path | `Ctrl+Shift+C` |
