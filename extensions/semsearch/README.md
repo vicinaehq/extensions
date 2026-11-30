@@ -1,6 +1,6 @@
 # SemSearch (Vicinae Extension)
 
-100% local multimodal semantic search for Linux powered by **EmbeddingGemma 2**, connecting Vicinae to [`semsearch`](https://github.com/m24ih/krunner-semantic-search).
+100% local multimodal semantic search for Linux powered by **EmbeddingGemma 2**, connecting Vicinae to [`semsearch`](https://github.com/m24ih/semsearch).
 
 ## Features
 
@@ -11,7 +11,7 @@
 
 ## Prerequisites
 
-Install and start the `semsearch` local backend (`semsearch` + `semsearch-daemon`) from [m24ih/krunner-semantic-search](https://github.com/m24ih/krunner-semantic-search):
+Install and start the `semsearch` local backend (`semsearch` + `semsearch-daemon`) from [m24ih/semsearch](https://github.com/m24ih/semsearch):
 
 ```bash
 # 1. Start the local daemon (default: http://127.0.0.1:47821)
