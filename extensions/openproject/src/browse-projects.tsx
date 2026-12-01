@@ -59,7 +59,7 @@ function BrowseProjects() {
   } = useProjects(filters, `${activity}:${debounced}`);
 
   const {
-    data: pinnedProjects = [],
+    data: pinnedResult,
     isLoading: pinnedLoading,
     error: pinnedError,
     refetch: refetchPinned,
@@ -76,16 +76,23 @@ function BrowseProjects() {
             result.status === "fulfilled",
         )
         .map((result) => result.value);
-      const failures = results.filter((result) => result.status === "rejected");
-      if (projects.length === 0 && failures.length > 0) {
-        const reason = failures[0]?.reason;
+      const failedCount = results.filter(
+        (result) => result.status === "rejected",
+      ).length;
+      if (projects.length === 0 && failedCount > 0) {
+        const reason = results.find(
+          (result) => result.status === "rejected",
+        )?.reason;
         throw reason instanceof Error
           ? reason
           : new Error("Failed to load pinned projects");
       }
-      return projects;
+      return { projects, failedCount };
     },
   });
+
+  const pinnedProjects = pinnedResult?.projects ?? [];
+  const pinnedFailedCount = pinnedResult?.failedCount ?? 0;
 
   const pinnedVisible = useMemo(() => {
     const q = debounced.trim().toLowerCase();
@@ -100,6 +107,28 @@ function BrowseProjects() {
       );
     });
   }, [pinnedProjects, debounced, activity]);
+
+  const pinnedFailureItem =
+    pinnedError || pinnedFailedCount > 0 ? (
+      <List.Item
+        title={
+          pinnedFailedCount > 0
+            ? `Couldn't load ${pinnedFailedCount} pinned project${pinnedFailedCount === 1 ? "" : "s"}`
+            : "Failed to load pinned projects"
+        }
+        subtitle={pinnedError?.message ?? "Some pinned projects are unavailable"}
+        icon={Icon.Warning}
+        actions={
+          <ActionPanel>
+            <Action
+              title="Retry"
+              icon={Icon.ArrowClockwise}
+              onAction={() => refetchPinned()}
+            />
+          </ActionPanel>
+        }
+      />
+    ) : null;
 
   const unpinned = useMemo(() => {
     const shownPinned = new Set(pinnedVisible.map((project) => project.id));
@@ -201,6 +230,7 @@ function BrowseProjects() {
         />
       ) : items.length === 0 &&
         pinnedVisible.length === 0 &&
+        !pinnedFailureItem &&
         !isLoading ? (
         <ErrorEmptyView title="No projects found" />
       ) : (
@@ -208,30 +238,18 @@ function BrowseProjects() {
           {total > items.length ? (
             <List.Section title={`Showing ${items.length} of ${total}`} />
           ) : null}
-          {pinnedError ? (
-            <List.Section title="Pinned">
-              <List.Item
-                title="Failed to load pinned projects"
-                subtitle={pinnedError.message}
-                icon={Icon.Warning}
-                actions={
-                  <ActionPanel>
-                    <Action
-                      title="Retry"
-                      icon={Icon.ArrowClockwise}
-                      onAction={() => refetchPinned()}
-                    />
-                  </ActionPanel>
-                }
-              />
-            </List.Section>
-          ) : pinnedVisible.length > 0 ? (
+          {pinnedVisible.length > 0 || pinnedFailureItem ? (
             <List.Section title="Pinned">
               {pinnedVisible.map(renderProject)}
+              {pinnedFailureItem}
             </List.Section>
           ) : null}
           <List.Section
-            title={pinnedVisible.length > 0 ? "All projects" : "Projects"}
+            title={
+              pinnedVisible.length > 0 || pinnedFailureItem
+                ? "All projects"
+                : "Projects"
+            }
           >
             {unpinned.map(renderProject)}
           </List.Section>

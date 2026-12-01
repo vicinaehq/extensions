@@ -111,10 +111,18 @@ function SavedQueries() {
           onRetry={() => refetch()}
         />
       ) : items.length === 0 && !isLoading ? (
-        <ErrorEmptyView
-          title="No saved queries"
-          description="Create a public or private query in OpenProject, then reopen this command."
-        />
+        projectsError ? (
+          <ErrorEmptyView
+            title="Failed to load projects"
+            description={projectsError.message}
+            onRetry={() => refetchProjects()}
+          />
+        ) : (
+          <ErrorEmptyView
+            title="No saved queries"
+            description="Create a public or private query in OpenProject, then reopen this command."
+          />
+        )
       ) : (
         <>
           {projectsError ? (
