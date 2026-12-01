@@ -58,14 +58,32 @@ function BrowseProjects() {
     loadMore,
   } = useProjects(filters, `${activity}:${debounced}`);
 
-  const { data: pinnedProjects = [], isLoading: pinnedLoading } = useQuery({
+  const {
+    data: pinnedProjects = [],
+    isLoading: pinnedLoading,
+    error: pinnedError,
+    refetch: refetchPinned,
+  } = useQuery({
     queryKey: ["pinned-projects", client.instanceUrl, pinnedIds],
     enabled: ready && pinnedIds.length > 0,
     queryFn: async () => {
-      const results = await Promise.all(
+      const results = await Promise.allSettled(
         pinnedIds.map((id) => client.getProject(id)),
       );
-      return results;
+      const projects = results
+        .filter(
+          (result): result is PromiseFulfilledResult<Project> =>
+            result.status === "fulfilled",
+        )
+        .map((result) => result.value);
+      const failures = results.filter((result) => result.status === "rejected");
+      if (projects.length === 0 && failures.length > 0) {
+        const reason = failures[0]?.reason;
+        throw reason instanceof Error
+          ? reason
+          : new Error("Failed to load pinned projects");
+      }
+      return projects;
     },
   });
 
@@ -83,10 +101,10 @@ function BrowseProjects() {
     });
   }, [pinnedProjects, debounced, activity]);
 
-  const unpinned = useMemo(
-    () => items.filter((project) => !isPinned(project.id)),
-    [items, isPinned],
-  );
+  const unpinned = useMemo(() => {
+    const shownPinned = new Set(pinnedVisible.map((project) => project.id));
+    return items.filter((project) => !shownPinned.has(project.id));
+  }, [items, pinnedVisible]);
 
   const renderProject = (project: Project) => {
     const url = projectUrl(client.instanceUrl, project);
@@ -190,7 +208,24 @@ function BrowseProjects() {
           {total > items.length ? (
             <List.Section title={`Showing ${items.length} of ${total}`} />
           ) : null}
-          {pinnedVisible.length > 0 ? (
+          {pinnedError ? (
+            <List.Section title="Pinned">
+              <List.Item
+                title="Failed to load pinned projects"
+                subtitle={pinnedError.message}
+                icon={Icon.Warning}
+                actions={
+                  <ActionPanel>
+                    <Action
+                      title="Retry"
+                      icon={Icon.ArrowClockwise}
+                      onAction={() => refetchPinned()}
+                    />
+                  </ActionPanel>
+                }
+              />
+            </List.Section>
+          ) : pinnedVisible.length > 0 ? (
             <List.Section title="Pinned">
               {pinnedVisible.map(renderProject)}
             </List.Section>

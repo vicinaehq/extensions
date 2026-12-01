@@ -1,4 +1,4 @@
-import { List } from "@vicinae/api";
+import { Action, ActionPanel, Icon, List } from "@vicinae/api";
 import { useMemo, useState } from "react";
 import {
   globalProjectFilter,
@@ -26,8 +26,12 @@ function SavedQueries() {
   const { pinnedIds, isPinned, togglePinned } = usePinnedQueries(
     client.instanceUrl,
   );
-  const { data: projects = [], isLoading: projectsLoading } =
-    useProjectOptions();
+  const {
+    data: projects = [],
+    isLoading: projectsLoading,
+    error: projectsError,
+    refetch: refetchProjects,
+  } = useProjectOptions();
 
   const filters = useMemo((): FilterObject[] => {
     if (scope === "all") return [];
@@ -113,6 +117,24 @@ function SavedQueries() {
         />
       ) : (
         <>
+          {projectsError ? (
+            <List.Section title="Project filter">
+              <List.Item
+                title="Failed to load projects"
+                subtitle={projectsError.message}
+                icon={Icon.Warning}
+                actions={
+                  <ActionPanel>
+                    <Action
+                      title="Retry"
+                      icon={Icon.ArrowClockwise}
+                      onAction={() => refetchProjects()}
+                    />
+                  </ActionPanel>
+                }
+              />
+            </List.Section>
+          ) : null}
           {total > allItems.length ? (
             <List.Section title={`Showing ${allItems.length} of ${total}`} />
           ) : null}
