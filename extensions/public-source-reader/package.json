@@ -1,0 +1,36 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "public-source-reader",
+  "title": "Public Source Reader",
+  "description": "Search public sources with WebRouter and read a selected page inside Vicinae.",
+  "icon": "source-reader.png",
+  "author": "yogev-nimble",
+  "license": "MIT",
+  "categories": [
+    "Web"
+  ],
+  "commands": [
+    {
+      "name": "read-public-source",
+      "title": "Find and Read a Public Source",
+      "description": "Submit a query, select a result, and read the publisher's page.",
+      "mode": "view"
+    }
+  ],
+  "dependencies": {
+    "@vicinae/api": "0.31.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "typescript": "^5.9.2"
+  },
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint"
+  },
+  "platforms": [
+    "Linux"
+  ]
+}
