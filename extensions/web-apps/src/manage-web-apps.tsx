@@ -42,9 +42,17 @@ export default function ManageWebApps() {
 	const [state, setState] = useState<State>();
 	const { push, pop } = useNavigation();
 
+	const [loadError, setLoadError] = useState<string>();
+
 	const load = async () => {
-		const browsers = await findInstalledBrowsers();
-		setState({ apps: await listWebApps(browsers), browsers });
+		try {
+			const browsers = await findInstalledBrowsers();
+			setState({ apps: await listWebApps(browsers), browsers });
+			setLoadError(undefined);
+		} catch (error) {
+			setLoadError(errorMessage(error));
+			setState({ apps: [], browsers: [] });
+		}
 	};
 
 	useEffect(() => {
@@ -147,7 +155,23 @@ export default function ManageWebApps() {
 
 	return (
 		<List isLoading={!state} searchBarPlaceholder="Search web apps…">
-			{state && state.apps.length === 0 && (
+			{loadError && (
+				<List.EmptyView
+					icon={Icon.Warning}
+					title="Couldn't load web apps"
+					description={loadError}
+					actions={
+						<ActionPanel>
+							<Action
+								title="Try Again"
+								icon={Icon.ArrowClockwise}
+								onAction={load}
+							/>
+						</ActionPanel>
+					}
+				/>
+			)}
+			{!loadError && state && state.apps.length === 0 && (
 				<List.EmptyView
 					icon={Icon.Globe}
 					title="No web apps yet"

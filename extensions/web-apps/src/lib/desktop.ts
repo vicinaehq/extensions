@@ -121,8 +121,12 @@ export const listWebApps = async (
 	let names: string[];
 	try {
 		names = await fsp.readdir(applicationsDir);
-	} catch {
-		return [];
+	} catch (error) {
+		// No applications directory just means nothing is installed yet.
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+		throw new Error(
+			`Couldn't read ${applicationsDir} (${(error as NodeJS.ErrnoException).code ?? (error as Error).message})`,
+		);
 	}
 	const apps = await Promise.all(
 		names
