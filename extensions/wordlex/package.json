@@ -7,6 +7,9 @@
     "Data"
   ],
   "license": "MIT",
+  "platforms": [
+    "Linux"
+  ],
   "author": "vedesh-padal",
   "contributors": [],
   "pastContributors": [],
@@ -34,7 +37,34 @@
       "mode": "view"
     }
   ],
-  "preferences": [],
+  "preferences": [
+    {
+      "name": "source",
+      "title": "Word Source",
+      "description": "Where Define Clipboard Word reads the word from. On Linux, \"selection\" is the text you highlight with the mouse; \"clipboard\" is what you copied with Ctrl+C. \"First\" modes fall back to the other source when the preferred one is empty.",
+      "type": "dropdown",
+      "required": false,
+      "default": "clipboard",
+      "data": [
+        {
+          "title": "Clipboard first",
+          "value": "clipboard"
+        },
+        {
+          "title": "Selection first",
+          "value": "selection"
+        },
+        {
+          "title": "Clipboard only",
+          "value": "clipboard-only"
+        },
+        {
+          "title": "Selection only",
+          "value": "selection-only"
+        }
+      ]
+    }
+  ],
   "scripts": {
     "build": "vici build",
     "dev": "vici develop",
@@ -43,7 +73,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@vicinae/api": "^0.8.2"
+    "@vicinae/api": "^0.25.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

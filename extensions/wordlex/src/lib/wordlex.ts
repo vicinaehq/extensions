@@ -11,7 +11,7 @@
 
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
-import { showToast, Toast } from "@vicinae/api";
+import { closeMainWindow, showToast, Toast } from "@vicinae/api";
 import type { KeyModifier } from "@vicinae/api";
 import type { WordDetail, SearchResult } from "./types";
 
@@ -24,10 +24,11 @@ const isMac = typeof process !== "undefined" && process.platform === "darwin";
 export const cmdModifier: KeyModifier = isMac ? "cmd" : "ctrl";
 
 /** Launch the WordLex desktop app with a word pre-loaded in the search bar. */
-export function openInWordLex(word: string) {
-  const child = spawn("wordlex", ["--search", word], {
+export async function openInWordLex(word: string) {
+  const child = spawn("wordlex", [`--search=${word}`], {
     detached: true,
     stdio: "ignore",
+    windowsHide: true,
   });
   // spawn reports a missing binary asynchronously via the 'error' event, so a
   // try/catch around spawn never fires. Surface the failure to the user here.
@@ -40,6 +41,13 @@ export function openInWordLex(word: string) {
     });
   });
   child.unref();
+  // Match Action.OpenInBrowser: close the launcher once the app has been
+  // launched. The child is detached, so it survives the launcher closing.
+  try {
+    await closeMainWindow();
+  } catch {
+    // Closing the launcher is best-effort; the app still opens.
+  }
 }
 
 /**
@@ -53,7 +61,7 @@ export async function lookupWordAsync(
   const sanitized = word.trim().toLowerCase();
   if (!sanitized) return null;
 
-  const trimmed = await runWordlexJson(["--cli-json", sanitized]);
+  const trimmed = await runWordlexJson([`--cli-json=${sanitized}`]);
   if (!trimmed || trimmed === "null") return null;
 
   return JSON.parse(trimmed) as WordDetail;
@@ -69,7 +77,7 @@ export async function searchWordsAsync(
   const sanitized = prefix.trim().toLowerCase();
   if (!sanitized) return [];
 
-  const trimmed = await runWordlexJson(["--search-json", sanitized]);
+  const trimmed = await runWordlexJson([`--search-json=${sanitized}`]);
   if (!trimmed || trimmed === "[]") return [];
 
   return JSON.parse(trimmed) as SearchResult[];
@@ -93,6 +101,7 @@ async function runWordlexJson(args: string[]): Promise<string> {
     const { stdout } = await execFileAsync("wordlex", args, {
       timeout: EXEC_TIMEOUT_MS,
       encoding: "utf-8",
+      windowsHide: true,
     });
     return stdout.trim();
   } catch (err: unknown) {
@@ -102,22 +111,58 @@ async function runWordlexJson(args: string[]): Promise<string> {
 
 /** Normalize child_process failures into actionable Error messages. */
 function toWordLexError(err: unknown): Error {
-  if (isExecError(err) && (err.status === 127 || err.code === "ENOENT")) {
+  if (isExecError(err) && (err.code === "ENOENT" || err.status === 127)) {
     return new Error(
-      "WordLex is not installed. Install it from https://github.com/vedesh-padal/wordlex/releases",
+      "WordLex not found. Install it from https://github.com/vedesh-padal/wordlex/releases and make sure the 'wordlex' command is on your PATH.",
       { cause: err }
     );
   }
-  if (isExecError(err) && err.stderr) {
-    return new Error(String(err.stderr).trim(), { cause: err });
+  if (isExecError(err)) {
+    const stderr = stderrText(err.stderr);
+    if (/database not found/i.test(stderr)) {
+      return new Error(
+        "WordLex's database is not set up yet. Open the WordLex app once to initialize it, then try again.",
+        { cause: err }
+      );
+    }
+    if (stderr) {
+      return new Error(stderr, { cause: err });
+    }
   }
   return err instanceof Error ? err : new Error(String(err));
 }
 
+/**
+ * Extract a human-readable message from WordLex's stderr. The JSON commands
+ * emit `{"error":"..."}`; other failures may be plain text.
+ */
+function stderrText(stderr: string | Buffer | undefined): string {
+  const raw = String(stderr ?? "").trim();
+  if (!raw) return "";
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "error" in parsed &&
+      typeof (parsed as { error: unknown }).error === "string"
+    ) {
+      return (parsed as { error: string }).error.trim();
+    }
+  } catch {
+    // Not JSON; fall through to the raw stderr.
+  }
+
+  return raw;
+}
+
 /** Type guard for Node.js child_process exec errors */
-function isExecError(
-  err: unknown
-): err is { status: number | null; code: string; stderr: string | Buffer } {
+function isExecError(err: unknown): err is {
+  status?: number | null;
+  code?: string | number;
+  stderr?: string | Buffer;
+} {
   return (
     typeof err === "object" &&
     err !== null &&

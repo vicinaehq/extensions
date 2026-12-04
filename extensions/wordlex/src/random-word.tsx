@@ -93,8 +93,8 @@ export default function RandomWord() {
           <Action.CopyToClipboard
             title="Copy Definition"
             content={formatWordDetailPlainText(detail)}
-            icon={Icon.Clipboard}
-            shortcut={Keyboard.Shortcut.Common.Copy}
+            icon={Icon.CopyClipboard}
+            shortcut={Keyboard.Shortcut.Common.Copy as Keyboard.Shortcut.Common}
           />
           <Action.Paste
             title="Paste Word"
@@ -105,7 +105,7 @@ export default function RandomWord() {
           <Action.OpenInBrowser
             title="Open in Wiktionary"
             url={`https://en.wiktionary.org/wiki/${encodeURIComponent(detail.word)}`}
-            icon={Icon.Globe}
+            icon={Icon.Globe01}
             shortcut={{ key: "w", modifiers: [cmdModifier] }}
           />
           <Action

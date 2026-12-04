@@ -118,8 +118,8 @@ function WordDetailView({ word }: { word: string }) {
           <Action.CopyToClipboard
             title="Copy Definition"
             content={formatWordDetailPlainText(detail)}
-            icon={Icon.Clipboard}
-            shortcut={Keyboard.Shortcut.Common.Copy}
+            icon={Icon.CopyClipboard}
+            shortcut={Keyboard.Shortcut.Common.Copy as Keyboard.Shortcut.Common}
           />
           <Action.Paste
             title="Paste Word"
@@ -130,7 +130,7 @@ function WordDetailView({ word }: { word: string }) {
           <Action.OpenInBrowser
             title="Open in Wiktionary"
             url={`https://en.wiktionary.org/wiki/${encodeURIComponent(word)}`}
-            icon={Icon.Globe}
+            icon={Icon.Globe01}
             shortcut={{ key: "w", modifiers: [cmdModifier] }}
           />
           <Action
@@ -150,7 +150,7 @@ function WordDetailView({ word }: { word: string }) {
 export default function SearchDictionary() {
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [hasError, setHasError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   // Current search text (trimmed) so the empty view can tell "not searched
   // yet" apart from "searched, no matches".
   const [query, setQuery] = useState("");
@@ -200,12 +200,12 @@ export default function SearchDictionary() {
         searchSeq.current++;
         setResults([]);
         setIsLoading(false);
-        setHasError(false);
+        setError(null);
         return;
       }
 
       setIsLoading(true);
-      setHasError(false);
+      setError(null);
 
       // Advance the search generation NOW, on every text change, so any
       // search still in flight from a previous keystroke is immediately
@@ -236,7 +236,7 @@ export default function SearchDictionary() {
             if (seq !== searchSeq.current) return;
             // Clear any matches from a previous query so the error empty view
             // (rendered only when results.length === 0) is actually shown.
-            setHasError(true);
+            setError(err instanceof Error ? err.message : "Unknown error");
             setResults([]);
             showToast({
               style: Toast.Style.Failure,
@@ -268,11 +268,11 @@ export default function SearchDictionary() {
       onSearchTextChange={handleSearchChange}
       onSelectionChange={handleSelectionChange}
     >
-      {hasError && results.length === 0 ? (
+      {error && results.length === 0 ? (
         <List.EmptyView
-          title="WordLex Not Found"
-          description="Make sure WordLex is installed and the 'wordlex' command is available on your PATH."
-          icon={Icon.ExclamationMark}
+          title="WordLex Error"
+          description={error}
+          icon={Icon.Exclamationmark}
         />
       ) : query !== "" && !isLoading && results.length === 0 ? (
         <List.EmptyView
@@ -323,8 +323,11 @@ export default function SearchDictionary() {
                           ? formatWordDetailPlainText(cached)
                           : result.short_def
                       }
-                      icon={Icon.Clipboard}
-                      shortcut={Keyboard.Shortcut.Common.Copy}
+                      icon={Icon.CopyClipboard}
+                      shortcut={
+                        Keyboard.Shortcut.Common
+                          .Copy as Keyboard.Shortcut.Common
+                      }
                     />
                     <Action.Paste
                       title="Paste Word"
@@ -335,7 +338,7 @@ export default function SearchDictionary() {
                     <Action.OpenInBrowser
                       title="Open in Wiktionary"
                       url={`https://en.wiktionary.org/wiki/${encodeURIComponent(result.word)}`}
-                      icon={Icon.Globe}
+                      icon={Icon.Globe01}
                       shortcut={{ key: "w", modifiers: [cmdModifier] }}
                     />
                     <Action
