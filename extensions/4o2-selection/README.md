@@ -9,7 +9,7 @@ Select a passage in another app and run a command from Vicinae. The command send
 
 ## First use
 
-The first command opens 4o2.org in your default browser. Approve the connection with a passkey, then return to Vicinae. Both commands reuse the same local session for up to 30 days. You can revoke access from your 4O2 account.
+The first command opens 4o2.org in your default browser. Approve the connection once, then return to Vicinae. Both commands reuse the same local session for up to 30 days. You can revoke access anytime in [4O2 Connections](https://4o2.org/connections).
 
 The extension receives approval on a temporary loopback port. Vicinae stores the access token in its OAuth token store and the matching P-256 signing key in extension LocalStorage. Selected text and results stay in the command view for copying or retrying. The extension keeps no passage history.
 
