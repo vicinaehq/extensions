@@ -1,0 +1,52 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "4o2-selection",
+  "title": "4O2 Selection Tools",
+  "description": "Summarize selected text or translate it into English using 4O2.",
+  "icon": "icon.png",
+  "author": "YunongDai2005",
+  "license": "MIT",
+  "categories": [
+    "Productivity"
+  ],
+  "commands": [
+    {
+      "name": "summarize",
+      "title": "Summarize Selection",
+      "subtitle": "4O2",
+      "description": "Send the selected passage to 4O2 for a short summary in its original language.",
+      "mode": "view"
+    },
+    {
+      "name": "translate",
+      "title": "Translate Selection to English",
+      "subtitle": "4O2",
+      "description": "Send the selected passage to 4O2 for an English translation.",
+      "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "openaiKey",
+      "type": "password",
+      "title": "Personal OpenAI API Key",
+      "description": "Optional. Enables a separate action to send the selection directly to OpenAI using your account.",
+      "required": false
+    }
+  ],
+  "scripts": {
+    "dev": "vici develop",
+    "build": "vici build",
+    "lint": "vici lint",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test test"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.31.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.1.0",
+    "typescript": "^5.9.3"
+  }
+}
