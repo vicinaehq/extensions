@@ -14,8 +14,6 @@ import {
 } from "../utils/execute-nmcli";
 import {
   loadSavedNetworks as apiLoadSavedNetworks,
-  type CurrentConnection,
-  loadCurrentConnection,
   loadWifiDevice,
   parseWifiList,
   type SavedNetwork,
@@ -36,19 +34,12 @@ export default function ManageSavedNetworksNmcli() {
     isLoading: true,
     error: null,
   });
-  const [currentConnection, setCurrentConnection] =
-    useState<CurrentConnection | null>(null);
   const [wifiDevice, setWifiDevice] = useState<WifiDevice | null>(null);
   const [_availableNetworks, setAvailableNetworks] = useState<string[]>([]);
 
   const loadWifiDeviceData = async () => {
     const device = await loadWifiDevice();
     setWifiDevice(device);
-  };
-
-  const loadCurrentConnectionData = async () => {
-    const connection = await loadCurrentConnection();
-    setCurrentConnection(connection);
   };
 
   const loadAvailableNetworks = async () => {
@@ -104,7 +95,7 @@ export default function ManageSavedNetworksNmcli() {
         message: `Successfully connected to ${networkName}`,
       });
       loadSavedNetworks(); // Refresh the list
-      loadCurrentConnection(); // Refresh current connection
+      loadWifiDeviceData(); // Refresh device status
     } else {
       await showToast({
         title: "Connection Failed",
@@ -138,7 +129,6 @@ export default function ManageSavedNetworksNmcli() {
       });
       loadWifiDeviceData(); // Refresh device status
       loadSavedNetworks(); // Refresh the list
-      loadCurrentConnectionData(); // Refresh current connection
     } else {
       await showToast({
         title: "Disconnect Failed",
@@ -169,9 +159,11 @@ export default function ManageSavedNetworksNmcli() {
     }
   };
 
+  const isNetworkConnected = (network: SavedNetwork) =>
+    wifiDevice?.state === "connected" && wifiDevice?.connection === network.name;
+
   const getStateIcon = (network: SavedNetwork) => {
-    const isConnected = currentConnection?.name === network.name;
-    if (isConnected) {
+    if (isNetworkConnected(network)) {
       return Icon.CheckCircle;
     }
     switch (network.state.toLowerCase()) {
@@ -185,8 +177,7 @@ export default function ManageSavedNetworksNmcli() {
   };
 
   const getStateColor = (network: SavedNetwork) => {
-    const isConnected = currentConnection?.name === network.name;
-    if (isConnected) {
+    if (isNetworkConnected(network)) {
       return Color.Green;
     }
     switch (network.state.toLowerCase()) {
@@ -201,7 +192,6 @@ export default function ManageSavedNetworksNmcli() {
 
   useEffect(() => {
     loadWifiDeviceData();
-    loadCurrentConnectionData();
     loadAvailableNetworks();
     loadSavedNetworks();
   }, []);
@@ -282,7 +272,7 @@ export default function ManageSavedNetworksNmcli() {
             }
             actions={
               <ActionPanel>
-                {currentConnection?.name === network.name && (
+                {isNetworkConnected(network) && (
                   <Action
                     title="Disconnect"
                     icon={Icon.XMarkCircle}
@@ -303,7 +293,10 @@ export default function ManageSavedNetworksNmcli() {
                     push(
                       <ChangePasswordForm
                         network={network}
-                        onDone={loadSavedNetworks}
+                        onDone={() => {
+                          loadSavedNetworks();
+                          loadWifiDeviceData();
+                        }}
                       />,
                     )
                   }
@@ -330,7 +323,6 @@ export default function ManageSavedNetworksNmcli() {
                   icon={Icon.ArrowClockwise}
                   onAction={() => {
                     loadWifiDeviceData();
-                    loadCurrentConnectionData();
                     loadAvailableNetworks();
                     loadSavedNetworks();
                   }}

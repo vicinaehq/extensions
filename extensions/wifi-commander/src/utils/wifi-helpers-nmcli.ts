@@ -111,20 +111,42 @@ export function parseSavedConnections(output: string): SavedNetwork[] {
 }
 
 /**
+ * Split a terse (colon-separated) nmcli line, honoring `\:` and `\\` escapes.
+ */
+function splitTerseLine(line: string): string[] {
+  const parts: string[] = [];
+  let current = "";
+
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === "\\" && i + 1 < line.length) {
+      current += line[++i];
+    } else if (char === ":") {
+      parts.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+
+  parts.push(current);
+  return parts;
+}
+
+/**
  * Parse nmcli device status output to find Wi-Fi device
  */
 export function parseWifiDevice(output: string): WifiDevice | null {
   const lines = output.split("\n").filter((line) => line.trim());
-  const wifiDeviceLine = lines.find((line) => line.includes("wifi"));
 
-  if (wifiDeviceLine) {
-    const parts = wifiDeviceLine.split(/\s{2,}/);
-    if (parts.length >= 4) {
+  for (const line of lines) {
+    const [name, type, state, connection] = splitTerseLine(line);
+    if (type === "wifi") {
       return {
-        name: parts[0] || "",
-        type: parts[1] || "",
-        state: parts[2] || "",
-        connection: parts[3] || "",
+        name: name || "",
+        type: type || "",
+        state: state || "",
+        connection: connection || "",
       };
     }
   }
@@ -190,7 +212,11 @@ export async function loadSavedNetworks(): Promise<SavedNetwork[]> {
  */
 export async function loadWifiDevice(): Promise<WifiDevice | null> {
   try {
-    const result = await executeNmcliCommandSilent("device status");
+    const result = await executeNmcliCommandSilent("device status", [], [
+      "-t",
+      "-f",
+      "DEVICE,TYPE,STATE,CONNECTION",
+    ]);
     if (result.success) {
       return parseWifiDevice(result.stdout);
     }

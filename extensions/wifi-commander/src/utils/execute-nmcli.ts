@@ -10,7 +10,9 @@ export async function executeNmcliCommand(
   subcommand: string,
   args: string[] = []
 ): Promise<ExecResult> {
-  const command = `nmcli ${subcommand} ${args.join(" ")}`;
+  // Force the C locale so nmcli output is not localized: parsers rely on
+  // English state names such as "connected" and "activated".
+  const command = `LC_ALL=C nmcli ${subcommand} ${args.join(" ")}`;
 
   try {
     const result = await executeCommand(command);
@@ -48,7 +50,7 @@ export async function executeNmcliCommandSilent(
   postArgs: string[] = [],
   preArgs: string[] = [],
 ): Promise<ExecResult> {
-  const command = `nmcli ${preArgs.join(" ")} ${subcommand} ${postArgs.join(" ")}`;
+  const command = `LC_ALL=C nmcli ${preArgs.join(" ")} ${subcommand} ${postArgs.join(" ")}`;
   return executeCommand(command);
 }
 
