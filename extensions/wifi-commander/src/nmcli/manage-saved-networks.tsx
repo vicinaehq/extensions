@@ -5,6 +5,7 @@ import {
   Icon,
   List,
   showToast,
+  useNavigation,
 } from "@vicinae/api";
 import { useEffect, useState } from "react";
 import {
@@ -20,6 +21,7 @@ import {
   type SavedNetwork,
   type WifiDevice,
 } from "../utils/wifi-helpers-nmcli";
+import ChangePasswordForm from "../components/ChangePasswordFormNmcli";
 
 interface SavedNetworksResult {
   networks: SavedNetwork[];
@@ -28,6 +30,7 @@ interface SavedNetworksResult {
 }
 
 export default function ManageSavedNetworksNmcli() {
+  const { push } = useNavigation();
   const [savedNetworks, setSavedNetworks] = useState<SavedNetworksResult>({
     networks: [],
     isLoading: true,
@@ -292,6 +295,19 @@ export default function ManageSavedNetworksNmcli() {
                   icon={Icon.Wifi}
                   onAction={() => handleConnect(network.name)}
                   shortcut={{ modifiers: ["cmd"], key: "enter" }}
+                />
+                <Action
+                  title="Change Password"
+                  icon={Icon.Key}
+                  onAction={() =>
+                    push(
+                      <ChangePasswordForm
+                        network={network}
+                        onDone={loadSavedNetworks}
+                      />,
+                    )
+                  }
+                  shortcut={{ modifiers: ["cmd"], key: "p" }}
                 />
                 <Action
                   title="Forget Network"
