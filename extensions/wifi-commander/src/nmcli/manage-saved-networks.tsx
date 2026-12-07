@@ -20,6 +20,7 @@ import {
   type WifiDevice,
 } from "../utils/wifi-helpers-nmcli";
 import ChangePasswordForm from "../components/ChangePasswordFormNmcli";
+import { getNetworkDisplay } from "../utils/network-display";
 
 interface SavedNetworksResult {
   networks: SavedNetwork[];
@@ -35,7 +36,9 @@ export default function ManageSavedNetworksNmcli() {
     error: null,
   });
   const [wifiDevice, setWifiDevice] = useState<WifiDevice | null>(null);
-  const [_availableNetworks, setAvailableNetworks] = useState<string[]>([]);
+  const [availableNetworks, setAvailableNetworks] = useState<
+    Map<string, string>
+  >(new Map());
 
   const loadWifiDeviceData = async () => {
     const device = await loadWifiDevice();
@@ -55,10 +58,20 @@ export default function ManageSavedNetworksNmcli() {
       );
       if (result.success) {
         const networks = parseWifiList(result.stdout);
-        const ssids = networks
-          .map((network) => network.ssid)
-          .filter((ssid) => ssid);
-        setAvailableNetworks(ssids);
+        const signalBySsid = new Map<string, string>();
+
+        for (const network of networks) {
+          if (!network.ssid) continue;
+          const current = signalBySsid.get(network.ssid);
+          if (
+            current === undefined ||
+            network.bars.trim().length > current.trim().length
+          ) {
+            signalBySsid.set(network.ssid, network.bars);
+          }
+        }
+
+        setAvailableNetworks(signalBySsid);
       }
     } catch (error) {
       console.error("Failed to load available networks:", error);
@@ -168,33 +181,14 @@ export default function ManageSavedNetworksNmcli() {
   const isNetworkConnected = (network: SavedNetwork) =>
     wifiDevice?.state === "connected" && wifiDevice?.connection === network.name;
 
-  const getStateIcon = (network: SavedNetwork) => {
-    if (isNetworkConnected(network)) {
-      return Icon.CheckCircle;
-    }
-    switch (network.state.toLowerCase()) {
-      case "activated":
-        return Icon.CheckCircle;
-      case "activating":
-        return Icon.Clock;
-      default:
-        return Icon.Circle;
-    }
-  };
-
-  const getStateColor = (network: SavedNetwork) => {
-    if (isNetworkConnected(network)) {
-      return Color.Green;
-    }
-    switch (network.state.toLowerCase()) {
-      case "activated":
-        return Color.Green;
-      case "activating":
-        return Color.Orange;
-      default:
-        return Color.SecondaryText;
-    }
-  };
+  const getNetworkState = (network: SavedNetwork) =>
+    getNetworkDisplay({
+      connected: isNetworkConnected(network),
+      connectedStyle: "signal",
+      activating: network.state.toLowerCase() === "activating",
+      available: availableNetworks.has(network.name),
+      bars: availableNetworks.get(network.name),
+    });
 
   useEffect(() => {
     loadWifiDeviceData();
@@ -246,10 +240,7 @@ export default function ManageSavedNetworksNmcli() {
           <List.Item
             key={network.uuid}
             title={network.name}
-            icon={{
-              source: getStateIcon(network),
-              tintColor: getStateColor(network),
-            }}
+            icon={getNetworkState(network)}
             detail={
               <List.Item.Detail
                 markdown={`# ${network.name}`}

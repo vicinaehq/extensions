@@ -13,6 +13,7 @@ import {
   executeNmcliCommand,
   executeNmcliCommandSilent,
 } from "../utils/execute-nmcli";
+import { getNetworkDisplay } from "../utils/network-display";
 import {
   loadSavedNetworks,
   loadWifiDevice,
@@ -173,15 +174,6 @@ export default function ScanWifiNmcli() {
     }
   };
 
-  const getSignalIcon = (bars: string) => {
-    const level = bars.trim();
-    if (level === "****") return Icon.FullSignal;
-    if (level === "***") return Icon.Signal3;
-    if (level === "**") return Icon.Signal2;
-    if (level === "*") return Icon.Signal1;
-    return Icon.Signal0;
-  };
-
   const getSecurityIcon = (security: string) => {
     if (security.includes("WPA2")) return Icon.Lock;
     if (security.includes("WPA1")) return Icon.Lock;
@@ -250,12 +242,11 @@ export default function ScanWifiNmcli() {
           <List.Item
             key={`${network.bssid}-${network.ssid || "hidden"}`}
             title={network.ssid || "Hidden Network"}
-            icon={{
-              source: network.inUse
-                ? Icon.CheckCircle
-                : getSignalIcon(network.bars),
-              tintColor: network.inUse ? Color.Green : "white",
-            }}
+            icon={getNetworkDisplay({
+              connected: network.inUse,
+              connectedStyle: "signal",
+              bars: network.bars,
+            })}
             accessories={[
               {
                 icon: getSecurityIcon(network.security),
