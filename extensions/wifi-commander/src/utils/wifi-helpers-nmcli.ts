@@ -39,46 +39,26 @@ export interface CurrentConnection {
 export function parseWifiList(output: string): WifiNetwork[] {
   const lines = output.split("\n").filter((line) => line.trim());
 
-  if (lines.length < 2) {
-    return [];
-  }
-
   return lines
-    .slice(1)
     .map((line) => {
-      // Check if the line starts with * (connected network)
-      const startsWithAsterisk = line.trim().startsWith("*");
-      const cleanLine = startsWithAsterisk ? line.trim().substring(1).trim() : line.trim();
-
-      // Split by multiple spaces to handle the fixed-width format
-      const parts = cleanLine.split(/\s{2,}/);
-
-      if (parts.length < 8) return null;
-
-      // Extract fields based on their known positions
-      // Format: BSSID SSID MODE CHAN RATE SIGNAL BARS SECURITY
-      const bssid = parts[0] || "";
-      const ssid = parts[1] || "";
-      const mode = parts[2] || "";
-      const channel = parseInt(parts[3] || "0", 10);
-      const rate = parts[4] || "";
-      const signal = parseInt(parts[5] || "0", 10);
-      const bars = parts[6] || "";
-      const security = parts[7] || "";
+      // Terse format:
+      // IN-USE:BSSID:SSID:MODE:CHAN:RATE:SIGNAL:BARS:SECURITY
+      const [inUse, bssid, ssid, mode, channel, rate, signal, bars, security] =
+        splitTerseLine(line);
 
       return {
-        inUse: startsWithAsterisk,
-        bssid,
-        ssid,
-        mode,
-        channel,
-        rate,
-        signal,
-        bars,
-        security,
+        inUse: inUse?.trim() === "*",
+        bssid: bssid || "",
+        ssid: ssid || "",
+        mode: mode || "",
+        channel: parseInt(channel || "0", 10),
+        rate: rate || "",
+        signal: parseInt(signal || "0", 10),
+        bars: bars || "",
+        security: security || "",
       };
     })
-    .filter(Boolean) as WifiNetwork[];
+    .filter((network) => network.bssid);
 }
 
 /**
@@ -87,26 +67,23 @@ export function parseWifiList(output: string): WifiNetwork[] {
 export function parseSavedConnections(output: string): SavedNetwork[] {
   const lines = output.split("\n").filter((line) => line.trim());
 
-  if (lines.length < 2) {
-    return [];
-  }
-
   return lines
-    .slice(1)
     .map((line) => {
-      const parts = line.split(/\s{2,}/);
-      if (parts.length < 4) return null;
+      // Terse format: NAME:UUID:TYPE:DEVICE:STATE:TIMESTAMP
+      const [name, uuid, type, device, state, timestamp] =
+        splitTerseLine(line);
+
+      if (!type?.includes("wireless")) return null;
 
       return {
-        name: parts[0] || "",
-        uuid: parts[1] || "",
-        type: parts[2] || "",
-        device: parts[3] || "",
-        state: parts[4] || "",
-        timestamp: parseInt(parts[5] || "0", 10),
+        name: name || "",
+        uuid: uuid || "",
+        type: "wifi",
+        device: device || "",
+        state: state || "",
+        timestamp: parseInt(timestamp || "0", 10),
       };
     })
-    .filter((network) => network?.type === "wifi")
     .filter(Boolean) as SavedNetwork[];
 }
 
@@ -192,6 +169,7 @@ export function sortNetworks(networks: WifiNetwork[]): WifiNetwork[] {
 export async function loadSavedNetworks(): Promise<SavedNetwork[]> {
   try {
     const result = await executeNmcliCommandSilent("connection show", [], [
+      "-t",
       "-f",
       "NAME,UUID,TYPE,DEVICE,STATE,TIMESTAMP",
     ]);

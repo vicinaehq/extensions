@@ -46,6 +46,12 @@ export default function ManageSavedNetworksNmcli() {
     try {
       const result = await executeNmcliCommandSilent(
         "device wifi list --rescan yes",
+        [],
+        [
+          "-t",
+          "-f",
+          "IN-USE,BSSID,SSID,MODE,CHAN,RATE,SIGNAL,BARS,SECURITY",
+        ],
       );
       if (result.success) {
         const networks = parseWifiList(result.stdout);

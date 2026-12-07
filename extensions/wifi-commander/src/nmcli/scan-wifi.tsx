@@ -55,6 +55,12 @@ export default function ScanWifiNmcli() {
 
       const result = await executeNmcliCommandSilent(
         "device wifi list --rescan yes",
+        [],
+        [
+          "-t",
+          "-f",
+          "IN-USE,BSSID,SSID,MODE,CHAN,RATE,SIGNAL,BARS,SECURITY",
+        ],
       );
 
       if (!result.success) {
