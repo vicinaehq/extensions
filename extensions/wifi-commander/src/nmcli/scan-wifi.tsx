@@ -173,11 +173,13 @@ export default function ScanWifiNmcli() {
     }
   };
 
-  const getSignalIcon = (signal: number) => {
-    if (signal >= 75) return Icon.Wifi;
-    if (signal >= 50) return Icon.Wifi;
-    if (signal >= 25) return Icon.Wifi;
-    return Icon.Wifi;
+  const getSignalIcon = (bars: string) => {
+    const level = bars.trim();
+    if (level === "****") return Icon.FullSignal;
+    if (level === "***") return Icon.Signal3;
+    if (level === "**") return Icon.Signal2;
+    if (level === "*") return Icon.Signal1;
+    return Icon.Signal0;
   };
 
   const getSecurityIcon = (security: string) => {
@@ -251,7 +253,7 @@ export default function ScanWifiNmcli() {
             icon={{
               source: network.inUse
                 ? Icon.CheckCircle
-                : getSignalIcon(network.signal),
+                : getSignalIcon(network.bars),
               tintColor: network.inUse ? Color.Green : "white",
             }}
             accessories={[
