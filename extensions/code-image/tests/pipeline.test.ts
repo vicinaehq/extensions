@@ -319,19 +319,30 @@ describe("characters and emoji", () => {
 	it("shares identical embedded images without changing the rendering", async () => {
 		const tiny = engine.renderPng(await prepare("x", {}, "", "text"), 0.25).png;
 		const href = `xlink:href="data:image/png;base64, ${Buffer.from(tiny).toString("base64")}"`;
-		// Non-zero geometry: the shared copy in <defs> keeps it, so each <use> draws in place.
-		const image = `<image x="3" y="2" width="20" height="10" preserveAspectRatio="none" ${href}/>`;
-		// Same bitmap with other geometry is not byte-identical and stays as it is.
-		const other = `<image x="1" y="1" width="30" height="12" preserveAspectRatio="none" ${href}/>`;
-		const svg =
-			`<svg width="100" height="40" viewBox="0 0 100 40" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs/>` +
-			`<g transform="matrix(1 0 0 1 5 5)">${image}</g><g transform="matrix(1 0 0 1 50 20)">${image}</g>` +
-			`<g transform="matrix(1 0 0 1 60 2)">${other}</g></svg>`;
+		// Two geometries of one bitmap, each repeated under different parent transforms
+		// (translate, scale, rotate). A bare <use> draws the referenced <image> with its
+		// own x, y, width and height, in the coordinate system of the <use>.
+		const a = `<image x="3" y="2" width="20" height="10" preserveAspectRatio="none" ${href}/>`;
+		const b = `<image x="1" y="1" width="30" height="12" preserveAspectRatio="none" ${href}/>`;
+		const once = `<image x="7" y="4" width="9" height="6" preserveAspectRatio="none" ${href}/>`;
+		const body =
+			`<g transform="matrix(1 0 0 1 5 5)">${a}</g><g transform="matrix(1.5 0 0 0.5 50 20)">${a}</g>` +
+			`<g transform="matrix(1 0 0 1 60 2)">${b}</g><g transform="matrix(0 1 -1 0 40 30)">${b}</g>` +
+			`<g transform="matrix(1 0 0 1 80 25)">${once}</g>`;
+		const open = `<svg width="120" height="60" viewBox="0 0 120 60" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs/>`;
+		const svg = `${open}${body}</svg>`;
 		const shared = shareRepeatedImages(svg);
-		assert.equal((shared.match(/data:image\/png/g) ?? []).length, 2);
-		assert.equal((shared.match(/<use /g) ?? []).length, 2);
+		assert.equal((shared.match(/data:image\/png/g) ?? []).length, 3);
+		assert.equal((shared.match(/<use /g) ?? []).length, 4);
 		assert.ok(shared.includes(`<image id="shared-image-1" x="3" y="2" width="20" height="10"`));
-		assert.deepEqual(renderPng(shared, [], "x", 1).png, renderPng(svg, [], "x", 1).png);
+		assert.ok(shared.includes(`<image id="shared-image-2" x="1" y="1" width="30" height="12"`));
+		const png = renderPng(shared, [], "x", 1).png;
+		// The images are visible, so a match below is not vacuous.
+		assert.notDeepEqual(renderPng(`${open}</svg>`, [], "x", 1).png, png);
+		assert.deepEqual(png, renderPng(svg, [], "x", 1).png);
+		// Copying x and y onto the <use> as well would offset every image twice.
+		const doubled = shared.replace(/<use (xlink:href="#shared-image-1")\/>/g, '<use x="3" y="2" $1/>');
+		assert.notDeepEqual(renderPng(doubled, [], "x", 1).png, png);
 	});
 });
 
