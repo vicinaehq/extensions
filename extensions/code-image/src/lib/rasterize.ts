@@ -72,7 +72,9 @@ const EMBEDDED_IMAGE = /<image\b[^>]*\b(?:xlink:)?href="data:[^"]*"[^>]*\/>/g;
  * usvg resolves every `<use>` of an emoji bitmap into its own `<image>` carrying
  * the whole data URI. Move images that occur more than once into `<defs>` and
  * reference them, so a repeated emoji is stored once. Only byte-identical
- * elements are shared, so the rendering does not change.
+ * elements are shared, and the copy in `<defs>` keeps its x, y, width and
+ * height: a bare `<use>` draws it exactly where the original was (usvg places
+ * each copy with its parent `<g transform>`), so the rendering does not change.
  */
 export function shareRepeatedImages(svg: string): string {
 	const counts = new Map<string, number>();

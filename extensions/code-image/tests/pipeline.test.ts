@@ -318,12 +318,19 @@ describe("characters and emoji", () => {
 
 	it("shares identical embedded images without changing the rendering", async () => {
 		const tiny = engine.renderPng(await prepare("x", {}, "", "text"), 0.25).png;
-		const image = `<image x="0" y="0" width="20" height="10" preserveAspectRatio="none" xlink:href="data:image/png;base64, ${Buffer.from(tiny).toString("base64")}"/>`;
+		const href = `xlink:href="data:image/png;base64, ${Buffer.from(tiny).toString("base64")}"`;
+		// Non-zero geometry: the shared copy in <defs> keeps it, so each <use> draws in place.
+		const image = `<image x="3" y="2" width="20" height="10" preserveAspectRatio="none" ${href}/>`;
+		// Same bitmap with other geometry is not byte-identical and stays as it is.
+		const other = `<image x="1" y="1" width="30" height="12" preserveAspectRatio="none" ${href}/>`;
 		const svg =
 			`<svg width="100" height="40" viewBox="0 0 100 40" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs/>` +
-			`<g transform="matrix(1 0 0 1 5 5)">${image}</g><g transform="matrix(1 0 0 1 50 20)">${image}</g></svg>`;
+			`<g transform="matrix(1 0 0 1 5 5)">${image}</g><g transform="matrix(1 0 0 1 50 20)">${image}</g>` +
+			`<g transform="matrix(1 0 0 1 60 2)">${other}</g></svg>`;
 		const shared = shareRepeatedImages(svg);
-		assert.equal((shared.match(/data:image\/png/g) ?? []).length, 1);
+		assert.equal((shared.match(/data:image\/png/g) ?? []).length, 2);
+		assert.equal((shared.match(/<use /g) ?? []).length, 2);
+		assert.ok(shared.includes(`<image id="shared-image-1" x="3" y="2" width="20" height="10"`));
 		assert.deepEqual(renderPng(shared, [], "x", 1).png, renderPng(svg, [], "x", 1).png);
 	});
 });
