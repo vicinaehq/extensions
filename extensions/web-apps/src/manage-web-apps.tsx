@@ -18,12 +18,23 @@ import {
 	listWebApps,
 	removeWebApp,
 	saveIcon,
+	setWebAppHandleLinks,
 	setWebAppIcon,
 	type WebApp,
 } from "./lib/desktop";
+import {
+	isLinkHandlingOn,
+	syncLinkRouter,
+	turnOffLinkHandling,
+	turnOnLinkHandling,
+} from "./lib/links";
 import { findIcon } from "./lib/site";
 
-type State = { apps: WebApp[]; browsers: InstalledBrowser[] };
+type State = {
+	apps: WebApp[];
+	browsers: InstalledBrowser[];
+	linkHandling: boolean;
+};
 
 /** Fetch a new icon for an app. Returns true if one was found. */
 const refreshIcon = async (app: WebApp, browsers: InstalledBrowser[]) => {
@@ -47,11 +58,12 @@ export default function ManageWebApps() {
 	const load = async () => {
 		try {
 			const browsers = await findInstalledBrowsers();
-			setState({ apps: await listWebApps(browsers), browsers });
+			const linkHandling = await isLinkHandlingOn().catch(() => false);
+			setState({ apps: await listWebApps(browsers), browsers, linkHandling });
 			setLoadError(undefined);
 		} catch (error) {
 			setLoadError(errorMessage(error));
-			setState({ apps: [], browsers: [] });
+			setState({ apps: [], browsers: [], linkHandling: false });
 		}
 	};
 
@@ -113,6 +125,55 @@ export default function ManageWebApps() {
 		await load();
 	};
 
+	const toggleLinks = async (app: WebApp) => {
+		try {
+			await setWebAppHandleLinks(app, !app.handleLinks);
+			await syncLinkRouter();
+			await showToast({
+				style: Toast.Style.Success,
+				title: app.handleLinks
+					? `Links to “${app.name}” open in the browser`
+					: `Links to “${app.name}” open in the app`,
+				message: state?.linkHandling
+					? undefined
+					: "Turn on link handling for this to take effect.",
+			});
+			await load();
+		} catch (error) {
+			await showToast({
+				style: Toast.Style.Failure,
+				title: "Couldn't change link handling",
+				message: errorMessage(error),
+			});
+		}
+	};
+
+	const setLinkHandling = async (on: boolean) => {
+		try {
+			const browser = on
+				? await turnOnLinkHandling()
+				: await turnOffLinkHandling();
+			await showToast({
+				style: Toast.Style.Success,
+				title: on ? "Link handling is on" : "Link handling is off",
+				message: on
+					? `Links to web apps' sites open in the apps; others in ${browser}.`
+					: browser
+						? `Links open in ${browser} again.`
+						: undefined,
+			});
+			await load();
+		} catch (error) {
+			await showToast({
+				style: Toast.Style.Failure,
+				title: on
+					? "Couldn't turn on link handling"
+					: "Couldn't turn off link handling",
+				message: errorMessage(error),
+			});
+		}
+	};
+
 	const remove = async (app: WebApp) => {
 		const confirmed = await confirmAlert({
 			title: `Remove “${app.name}”?`,
@@ -123,6 +184,7 @@ export default function ManageWebApps() {
 		if (!confirmed) return;
 		try {
 			await removeWebApp(app);
+			await syncLinkRouter();
 			await showToast({
 				style: Toast.Style.Success,
 				title: `Removed “${app.name}”`,
@@ -195,6 +257,9 @@ export default function ManageWebApps() {
 							...(app.icon === FALLBACK_ICON
 								? [{ icon: Icon.Warning, tooltip: "No icon yet" }]
 								: []),
+							...(app.handleLinks && state.linkHandling
+								? [{ icon: Icon.Link, tooltip: "Opens links to its site" }]
+								: []),
 							{
 								text: browser
 									? `${browser.name} · ${profile}`
@@ -223,6 +288,16 @@ export default function ManageWebApps() {
 										shortcut={{ modifiers: ["ctrl"], key: "r" }}
 										onAction={() => refreshOne(app)}
 									/>
+									<Action
+										title={
+											app.handleLinks
+												? "Stop Opening Links in App"
+												: "Open Links in App"
+										}
+										icon={Icon.Link}
+										shortcut={{ modifiers: ["ctrl"], key: "l" }}
+										onAction={() => toggleLinks(app)}
+									/>
 									<Action.CopyToClipboard title="Copy URL" content={app.url} />
 									<Action
 										title="Show Launcher File"
@@ -236,6 +311,15 @@ export default function ManageWebApps() {
 										title="Refresh Missing Icons"
 										icon={Icon.ArrowClockwise}
 										onAction={refreshMissing}
+									/>
+									<Action
+										title={
+											state.linkHandling
+												? "Turn Off Link Handling"
+												: "Turn On Link Handling"
+										}
+										icon={Icon.Link}
+										onAction={() => setLinkHandling(!state.linkHandling)}
 									/>
 								</ActionPanel.Section>
 								<ActionPanel.Section>

@@ -22,6 +22,7 @@ import {
 	type WebApp,
 	writeWebApp,
 } from "../lib/desktop";
+import { syncLinkRouter } from "../lib/links";
 import {
 	fetchSiteInfo,
 	findIcon,
@@ -55,6 +56,7 @@ export function WebAppForm({ app, initialUrl, onSaved }: Props) {
 	const nameTouched = useRef(Boolean(app));
 	const [browserId, setBrowserId] = useState<string>();
 	const [profile, setProfile] = useState<string>();
+	const [handleLinks, setHandleLinks] = useState(app?.handleLinks ?? true);
 	const [site, setSite] = useState<{ url: string; info: SiteInfo }>();
 	const [fetching, setFetching] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -153,7 +155,9 @@ export function WebAppForm({ app, initialUrl, onSaved }: Props) {
 				browser,
 				profile,
 				icon,
+				handleLinks,
 			});
+			await syncLinkRouter();
 			await LocalStorage.setItem(LAST_BROWSER, browser.id);
 			await LocalStorage.setItem(LAST_PROFILE, profile);
 
@@ -263,6 +267,15 @@ export function WebAppForm({ app, initialUrl, onSaved }: Props) {
 				))}
 			</Form.Dropdown>
 			<Form.Description text="Pick the profile you're signed in to the site with. Its saved site icons are used when the site blocks icon downloads." />
+			<Form.Separator />
+			<Form.Checkbox
+				id="handleLinks"
+				title="Links"
+				label="Open links to this site in the app"
+				value={handleLinks}
+				onChange={setHandleLinks}
+			/>
+			<Form.Description text="Applies while link handling is on. Turn it on from Manage Web Apps." />
 		</Form>
 	);
 }

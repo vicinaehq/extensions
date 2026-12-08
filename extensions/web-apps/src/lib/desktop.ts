@@ -20,6 +20,8 @@ export type WebApp = {
 	profile: string;
 	/** Executable from the Exec line. */
 	executable?: string;
+	/** Open links to the app's site in the app, when link handling is on. */
+	handleLinks: boolean;
 	/** Raw file contents, used to keep unknown keys when updating. */
 	contents: string;
 };
@@ -43,14 +45,14 @@ const unescapeValue = (s: string) =>
 	);
 
 /** Quote one Exec argument per the Desktop Entry spec (before value escaping). */
-const quoteExecArg = (arg: string) => {
+export const quoteExecArg = (arg: string) => {
 	const escaped = arg.replace(/%/g, "%%");
 	if (!/[\s"'\\><~|&;$*?#()`]/.test(escaped)) return escaped;
 	return `"${escaped.replace(/(["`$\\])/g, "\\$1")}"`;
 };
 
 /** Split an (already value-unescaped) Exec line into arguments. */
-const splitExec = (exec: string) => {
+export const splitExec = (exec: string) => {
 	const args: string[] = [];
 	for (const m of exec.matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)) {
 		args.push(m[1] !== undefined ? m[1].replace(/\\(["`$\\])/g, "$1") : m[2]);
@@ -59,7 +61,7 @@ const splitExec = (exec: string) => {
 };
 
 /** Keys of the [Desktop Entry] group. */
-const parseEntry = (contents: string) => {
+export const parseEntry = (contents: string) => {
 	const keys: Record<string, string> = {};
 	let inEntry = false;
 	for (const line of contents.split(/\r?\n/)) {
@@ -111,6 +113,7 @@ const readWebApp = async (
 		browserId,
 		profile,
 		executable,
+		handleLinks: keys["X-WebApp-HandleLinks"] === "true",
 		contents,
 	};
 };
@@ -174,9 +177,10 @@ export type WebAppSpec = {
 	browser: InstalledBrowser;
 	profile: string;
 	icon: string;
+	handleLinks: boolean;
 };
 
-const atomicWrite = async (file: string, data: string | Buffer) => {
+export const atomicWrite = async (file: string, data: string | Buffer) => {
 	await fsp.mkdir(path.dirname(file), { recursive: true });
 	const tmp = `${file}.${process.pid}.tmp`;
 	await fsp.writeFile(tmp, data);
@@ -206,6 +210,7 @@ export const writeWebApp = async (spec: WebAppSpec) => {
 		`X-WebApp-URL=${escapeValue(spec.url)}`,
 		`X-WebApp-Browser=${spec.browser.id}`,
 		`X-WebApp-Profile=${escapeValue(spec.profile)}`,
+		`X-WebApp-HandleLinks=${spec.handleLinks}`,
 		"",
 	];
 	const file = path.join(applicationsDir, `${spec.id}.desktop`);
@@ -213,15 +218,16 @@ export const writeWebApp = async (spec: WebAppSpec) => {
 	return file;
 };
 
-/** Replace just the Icon key, keeping everything else in the file as it is. */
-export const setWebAppIcon = async (app: WebApp, icon: string) => {
-	const value = `Icon=${escapeValue(icon)}`;
+/** Replace one key, keeping everything else in the file as it is. */
+const setEntryKey = async (app: WebApp, key: string, raw: string) => {
+	const value = `${key}=${escapeValue(raw)}`;
+	const pattern = new RegExp(`^\\s*${key}\\s*=`);
 	let replaced = false;
 	let inEntry = false;
 	const lines = app.contents.split("\n").map((line) => {
 		const group = line.match(/^\s*\[(.*)\]\s*$/);
 		if (group) inEntry = group[1] === "Desktop Entry";
-		else if (inEntry && !replaced && /^\s*Icon\s*=/.test(line)) {
+		else if (inEntry && !replaced && pattern.test(line)) {
 			replaced = true;
 			return value;
 		}
@@ -230,6 +236,12 @@ export const setWebAppIcon = async (app: WebApp, icon: string) => {
 	if (!replaced) lines.splice(lines.indexOf("[Desktop Entry]") + 1, 0, value);
 	await atomicWrite(app.file, lines.join("\n"));
 };
+
+export const setWebAppIcon = (app: WebApp, icon: string) =>
+	setEntryKey(app, "Icon", icon);
+
+export const setWebAppHandleLinks = (app: WebApp, handleLinks: boolean) =>
+	setEntryKey(app, "X-WebApp-HandleLinks", String(handleLinks));
 
 // ---------- Icons ----------
 

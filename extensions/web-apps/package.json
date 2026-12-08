@@ -30,7 +30,7 @@
 			"name": "manage-web-apps",
 			"title": "Manage Web Apps",
 			"subtitle": "Web Apps",
-			"description": "Edit, refresh the icon of, or remove installed web apps.",
+			"description": "Edit, refresh the icon of, or remove installed web apps, and choose which ones open links to their sites.",
 			"mode": "view"
 		}
 	],

@@ -7,6 +7,17 @@ Install websites as standalone apps. Each web app gets its own launcher, opens i
 - **Install Web App**: enter a URL. The name is filled in from the site, and you pick the browser and profile to open it with.
 - **Manage Web Apps**: edit, refresh the icon of, or remove installed web apps. **Refresh Missing Icons** retries every app that has no icon yet.
 
+## Opening links in web apps
+
+Turn on **Link Handling** from the actions in Manage Web Apps, and links you open from other apps (a terminal, a chat app, your mail) open in the matching web app instead of a browser tab. Choose which apps take their site's links with **Open links to this site in the app** in the app's form, or **Open Links in App** (`Ctrl+L`) in Manage Web Apps.
+
+- A link matches an app by host, ignoring a leading `www.`. When several apps share a host, an app whose URL has a longer path only takes links under that path.
+- Every other link goes to the browser that was your default when you turned link handling on. Turning it off makes that browser the default again.
+- Links clicked inside a browser stay in the browser: the browser opens them itself.
+- An app window opened from a link starts on that link, so its window class doesn't match the launcher's and some docks show it under the browser's icon.
+
+It works by making a generated script, `~/.local/share/web-apps/open-link`, the default handler for http and https links (`~/.local/share/applications/web-apps-link-router.desktop`, set with `xdg-mime`, which needs `xdg-utils`). The script runs without Vicinae and is rewritten whenever web apps change.
+
 ## Icons
 
 Icons are taken from, in order:
@@ -26,5 +37,6 @@ The launcher's `StartupWMClass` is set to the window class Chromium gives app wi
 
 - Launchers: `~/.local/share/applications/webapp-<name>.desktop`
 - Icons: `~/.local/share/web-apps/icons/`
+- Link router (while link handling is on): `~/.local/share/web-apps/open-link` and `~/.local/share/applications/web-apps-link-router.desktop`
 
 Launchers live outside the extension, so your web apps keep working if you uninstall it. Existing `webapp-*.desktop` launchers with an `X-WebApp-URL` key are picked up automatically.
