@@ -1,0 +1,350 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "code-image",
+  "title": "Code Image",
+  "description": "Turn code snippets into beautiful, syntax-highlighted images — fully offline, right inside Vicinae.",
+  "categories": [
+    "Developer Tools"
+  ],
+  "license": "MIT",
+  "author": "bambasz",
+  "contributors": [],
+  "pastContributors": [],
+  "icon": "extension_icon.png",
+  "platforms": [
+    "Linux"
+  ],
+  "commands": [
+    {
+      "name": "create-code-image",
+      "title": "Create Code Image",
+      "subtitle": "Code Image",
+      "description": "Open the editor to style a code snippet with a live preview, then copy or save it as PNG or SVG.",
+      "keywords": [
+        "code",
+        "snippet",
+        "screenshot",
+        "image",
+        "png",
+        "svg",
+        "carbon",
+        "highlight"
+      ],
+      "mode": "view"
+    },
+    {
+      "name": "quick-copy-code-image",
+      "title": "Quick Copy Code Image",
+      "subtitle": "Code Image",
+      "description": "Render the code on your clipboard with your saved appearance and copy the PNG back to the clipboard.",
+      "keywords": [
+        "code",
+        "snippet",
+        "clipboard",
+        "image",
+        "png",
+        "quick"
+      ],
+      "mode": "no-view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "font",
+      "title": "Font",
+      "type": "dropdown",
+      "default": "jetbrains-mono",
+      "required": false,
+      "description": "Monospaced font for the code. All fonts are bundled, so images look the same on every machine.",
+      "data": [
+        {
+          "title": "JetBrains Mono",
+          "value": "jetbrains-mono"
+        },
+        {
+          "title": "Adwaita Mono",
+          "value": "adwaita-mono"
+        },
+        {
+          "title": "Cascadia Code",
+          "value": "cascadia-code"
+        },
+        {
+          "title": "Commit Mono",
+          "value": "commit-mono"
+        },
+        {
+          "title": "Fira Code",
+          "value": "fira-code"
+        },
+        {
+          "title": "Geist Mono",
+          "value": "geist-mono"
+        },
+        {
+          "title": "Hack",
+          "value": "hack"
+        },
+        {
+          "title": "IBM Plex Mono",
+          "value": "ibm-plex-mono"
+        },
+        {
+          "title": "Source Code Pro",
+          "value": "source-code-pro"
+        }
+      ]
+    },
+    {
+      "name": "fontSize",
+      "title": "Font Size",
+      "type": "dropdown",
+      "default": "15",
+      "required": false,
+      "description": "Code font size in logical pixels (before export scale).",
+      "data": [
+        {
+          "title": "12 px",
+          "value": "12"
+        },
+        {
+          "title": "13 px",
+          "value": "13"
+        },
+        {
+          "title": "14 px",
+          "value": "14"
+        },
+        {
+          "title": "15 px",
+          "value": "15"
+        },
+        {
+          "title": "16 px",
+          "value": "16"
+        },
+        {
+          "title": "18 px",
+          "value": "18"
+        },
+        {
+          "title": "20 px",
+          "value": "20"
+        },
+        {
+          "title": "22 px",
+          "value": "22"
+        },
+        {
+          "title": "24 px",
+          "value": "24"
+        },
+        {
+          "title": "28 px",
+          "value": "28"
+        },
+        {
+          "title": "32 px",
+          "value": "32"
+        }
+      ]
+    },
+    {
+      "name": "ligatures",
+      "title": "Ligatures",
+      "label": "Join symbols such as => and != into ligatures",
+      "type": "checkbox",
+      "default": true,
+      "required": false,
+      "description": "Programming ligatures of the selected font. Turn off to show every character separately."
+    },
+    {
+      "name": "lineSpacing",
+      "title": "Line Spacing",
+      "type": "dropdown",
+      "default": "normal",
+      "required": false,
+      "description": "Vertical space between lines of code.",
+      "data": [
+        {
+          "title": "Compact (1.4)",
+          "value": "compact"
+        },
+        {
+          "title": "Normal (1.6)",
+          "value": "normal"
+        },
+        {
+          "title": "Relaxed (1.85)",
+          "value": "relaxed"
+        }
+      ]
+    },
+    {
+      "name": "windowButtons",
+      "title": "Window Buttons",
+      "type": "dropdown",
+      "default": "colored",
+      "required": false,
+      "description": "Buttons in the window title bar. The title bar stays visible when a title is set.",
+      "data": [
+        {
+          "title": "Colored",
+          "value": "colored"
+        },
+        {
+          "title": "Graphite",
+          "value": "graphite"
+        },
+        {
+          "title": "None",
+          "value": "none"
+        }
+      ]
+    },
+    {
+      "name": "corners",
+      "title": "Corner Radius",
+      "type": "dropdown",
+      "default": "medium",
+      "required": false,
+      "description": "Roundness of the code window corners.",
+      "data": [
+        {
+          "title": "Square",
+          "value": "none"
+        },
+        {
+          "title": "Small",
+          "value": "small"
+        },
+        {
+          "title": "Medium",
+          "value": "medium"
+        },
+        {
+          "title": "Large",
+          "value": "large"
+        }
+      ]
+    },
+    {
+      "name": "shadow",
+      "title": "Drop Shadow",
+      "label": "Shadow under the code window",
+      "type": "checkbox",
+      "default": true,
+      "required": false,
+      "description": "Soft shadow for the gradient and transparent frames (not used for “Code block only”)."
+    },
+    {
+      "name": "exportScale",
+      "title": "Export Scale",
+      "type": "dropdown",
+      "default": "2",
+      "required": false,
+      "description": "Pixel density of exported PNGs. Large images are reduced automatically to stay within safe limits.",
+      "data": [
+        {
+          "title": "1× (actual size)",
+          "value": "1"
+        },
+        {
+          "title": "2× (sharp on HiDPI screens)",
+          "value": "2"
+        },
+        {
+          "title": "3×",
+          "value": "3"
+        },
+        {
+          "title": "4×",
+          "value": "4"
+        }
+      ]
+    },
+    {
+      "name": "previewSize",
+      "title": "Preview Size",
+      "type": "dropdown",
+      "default": "standard",
+      "required": false,
+      "description": "Size of the live preview inside the form. 'Large' extends into the form's right margin and suits wider Vicinae windows.",
+      "data": [
+        {
+          "title": "Compact (320 × 170)",
+          "value": "compact"
+        },
+        {
+          "title": "Standard (380 × 240)",
+          "value": "standard"
+        },
+        {
+          "title": "Large (540 × 340)",
+          "value": "large"
+        }
+      ]
+    },
+    {
+      "name": "tabSize",
+      "title": "Tab Width",
+      "type": "dropdown",
+      "default": "4",
+      "required": false,
+      "description": "Number of spaces a tab character expands to.",
+      "data": [
+        {
+          "title": "2 spaces",
+          "value": "2"
+        },
+        {
+          "title": "4 spaces",
+          "value": "4"
+        },
+        {
+          "title": "8 spaces",
+          "value": "8"
+        }
+      ]
+    },
+    {
+      "name": "prefillFromClipboard",
+      "title": "Clipboard",
+      "label": "Prefill code from the clipboard",
+      "type": "checkbox",
+      "default": true,
+      "required": false,
+      "description": "When the editor opens, start with the text currently on the clipboard."
+    },
+    {
+      "name": "saveDirectory",
+      "title": "Save Location",
+      "type": "directory",
+      "required": false,
+      "description": "Folder for saved PNG/SVG files. Defaults to your Pictures folder (XDG), then ~/Pictures, ~/Downloads or home."
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node scripts/run-ts.mjs --test tests/*.test.ts",
+    "samples": "node scripts/run-ts.mjs scripts/render-samples.ts",
+    "bench": "node scripts/run-ts.mjs scripts/bench.ts"
+  },
+  "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
+    "@shikijs/langs": "4.6.1",
+    "@shikijs/themes": "4.6.1",
+    "@vicinae/api": "0.31.0",
+    "highlight.js": "11.12.0",
+    "shiki": "4.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.3.0",
+    "@types/react": "19.1.17",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.2"
+  }
+}
