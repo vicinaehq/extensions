@@ -4,7 +4,7 @@
 //   node scripts/run-ts.mjs --test tests/*.test.ts
 //   node scripts/run-ts.mjs scripts/render-samples.ts <out-dir>
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
@@ -13,7 +13,22 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "node_modules", ".cache", "code-image-run");
 const args = process.argv.slice(2);
 const testMode = args[0] === "--test";
-const entries = testMode ? args.slice(1) : args.slice(0, 1);
+
+/**
+ * Expand a `*` in the file name ourselves: npm runs scripts through cmd.exe on
+ * Windows, which passes `tests/*.test.ts` through literally.
+ */
+function expandGlob(pattern) {
+	const base = path.basename(pattern);
+	if (!base.includes("*")) return [pattern];
+	const dir = path.dirname(pattern);
+	const escaped = base.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+	const re = new RegExp(`^${escaped}$`);
+	const matches = readdirSync(dir).filter((name) => re.test(name)).sort();
+	return matches.map((name) => path.join(dir, name));
+}
+
+const entries = testMode ? args.slice(1).flatMap(expandGlob) : args.slice(0, 1);
 const passThrough = testMode ? [] : args.slice(1);
 if (entries.length === 0) {
 	console.error("usage: run-ts.mjs [--test] <entry.ts...> [args]");

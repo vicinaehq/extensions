@@ -52,7 +52,7 @@ The editor form keeps per-image choices (theme, dark mode, line numbers, frame, 
 | Preview Size   | Dropdown  | Standard       | Size of the live preview in the form                                                                                    |
 | Tab Width      | Dropdown  | 4 spaces       | Spaces per tab character                                                                                                |
 | Clipboard      | Checkbox  | On             | Prefill the editor with the text on the clipboard                                                                       |
-| Save Location  | Directory | Pictures       | Folder for saved files (XDG Pictures, then `~/Pictures`, `~/Downloads` or home)                                         |
+| Save Location  | Directory | Pictures       | Folder for saved files (XDG Pictures on Linux, then `~/Pictures`, `~/Downloads` or home)                                |
 
 Preference changes apply the next time a command starts.
 
@@ -70,8 +70,8 @@ Preference changes apply the next time a command starts.
 
 - Linux
 - `wl-clipboard` (Wayland) or `xclip` (X11) to copy images. The Vicinae clipboard API cannot hold image data, so the PNG is piped to `wl-copy --type image/png` or `xclip -selection clipboard -target image/png`. Without either tool, the PNG is copied as a file reference and a toast explains why
-- Optional: `fontconfig`; `fc-match` locates system fonts for characters the bundled fonts lack, such as CJK
-- Optional: a CBDT colour emoji font such as Noto Color Emoji, for emoji
+- Optional (Linux): `fontconfig`; `fc-match` locates system fonts for characters the bundled fonts lack, such as CJK
+- Optional (Linux): a CBDT colour emoji font such as Noto Color Emoji, for emoji
 
 ## Installation
 

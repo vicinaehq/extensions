@@ -12,7 +12,8 @@
   "pastContributors": [],
   "icon": "extension_icon.png",
   "platforms": [
-    "Linux"
+    "Linux",
+    "Windows"
   ],
   "commands": [
     {
@@ -321,7 +322,7 @@
       "title": "Save Location",
       "type": "directory",
       "required": false,
-      "description": "Folder for saved PNG/SVG files. Defaults to your Pictures folder (XDG), then ~/Pictures, ~/Downloads or home."
+      "description": "Folder for saved PNG/SVG files. Defaults to your Pictures folder (XDG on Linux), then ~/Pictures, ~/Downloads or home."
     }
   ],
   "scripts": {

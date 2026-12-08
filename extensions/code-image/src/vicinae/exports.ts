@@ -40,8 +40,8 @@ export interface CopyOutcome {
 }
 
 /**
- * Put the PNG on the clipboard as image data. When neither wl-copy nor xclip is
- * available, fall back to Vicinae's clipboard with a file reference (works for
+ * Put the PNG on the clipboard as image data. When no clipboard tool (wl-copy,
+ * xclip or Windows PowerShell) is available, fall back to Vicinae's clipboard with a file reference (works for
  * file managers and some apps) and report why.
  */
 export async function copyPng(png: Uint8Array): Promise<CopyOutcome> {
@@ -83,5 +83,5 @@ export async function saveToDisk(
 
 export function tildify(p: string): string {
 	const home = os.homedir();
-	return p.startsWith(`${home}/`) ? `~/${p.slice(home.length + 1)}` : p;
+	return p.startsWith(`${home}${path.sep}`) ? `~${path.sep}${p.slice(home.length + 1)}` : p;
 }

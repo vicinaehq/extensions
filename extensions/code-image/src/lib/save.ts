@@ -6,12 +6,14 @@ import path from "node:path";
 
 export function expandHome(p: string): string {
 	if (p === "~") return os.homedir();
-	if (p.startsWith("~/")) return path.join(os.homedir(), p.slice(2));
+	if (p.startsWith("~/") || (path.sep === "\\" && p.startsWith("~\\"))) return path.join(os.homedir(), p.slice(2));
 	return p;
 }
 
 /** XDG_PICTURES_DIR from ~/.config/user-dirs.dirs, without spawning xdg-user-dir. */
 async function xdgPicturesDir(): Promise<string | undefined> {
+	// user-dirs.dirs is a freedesktop convention; Windows has no equivalent file.
+	if (process.platform === "win32") return undefined;
 	const config = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
 	try {
 		const text = await readFile(path.join(config, "user-dirs.dirs"), "utf8");

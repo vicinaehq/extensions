@@ -19,14 +19,16 @@ const HEARTBEAT_MS = 10 * 60 * 1000;
 
 /**
  * Root for preview files: $XDG_RUNTIME_DIR (private per user) when available,
- * otherwise a per-uid directory in the system temp dir.
+ * otherwise a per-user directory in the system temp dir (already per user on Windows).
  */
 export function tempRoot(): string {
 	const runtime = process.env.XDG_RUNTIME_DIR;
 	if (runtime && path.isAbsolute(runtime)) return path.join(runtime, "vicinae-code-image");
 	let uid = "user";
 	try {
-		uid = String(os.userInfo().uid);
+		const info = os.userInfo();
+		// Windows reports uid -1; the user name is the meaningful identity there.
+		uid = info.uid >= 0 ? String(info.uid) : info.username.replace(/[^\w.-]+/g, "_") || "user";
 	} catch {
 		// userInfo can throw in exotic environments; a shared name is still fine.
 	}

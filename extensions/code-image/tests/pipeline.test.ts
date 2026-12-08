@@ -21,6 +21,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } fro
 import os from "node:os";
 import { resolveSaveDirectory, writeFileAtomic, writeNewFile } from "../src/lib/save";
 import { sweepStaleSessions, TempFiles } from "../src/lib/temp-files";
+import { clipboardCandidates } from "../src/lib/clipboard-image";
 
 const root = process.env.CODE_IMAGE_ROOT ?? process.cwd();
 let engine: CodeImageEngine;
@@ -458,7 +459,7 @@ describe("files", () => {
 		}
 	});
 
-	it("expands ${HOME} in the XDG pictures directory", async () => {
+	it("expands ${HOME} in the XDG pictures directory", { skip: process.platform === "win32" && "XDG user dirs are Linux-only" }, async () => {
 		const dir = await mkdtemp(path.join(os.tmpdir(), "code-image-test-"));
 		const saved = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
 		try {
@@ -473,6 +474,22 @@ describe("files", () => {
 				if (v === undefined) delete process.env[k];
 				else process.env[k] = v;
 			}
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("saves to the Pictures folder in the user profile on Windows", { skip: process.platform !== "win32" && "Windows only" }, async () => {
+		const dir = await mkdtemp(path.join(os.tmpdir(), "code-image-test-"));
+		const saved = process.env.USERPROFILE;
+		try {
+			process.env.USERPROFILE = dir;
+			await mkdir(path.join(dir, "Pictures"));
+			assert.equal(await resolveSaveDirectory(), path.join(dir, "Pictures"));
+			assert.equal(await resolveSaveDirectory("~\\Code Images"), path.join(dir, "Code Images"));
+			assert.equal(await resolveSaveDirectory("~/Shots"), path.join(dir, "Shots"));
+		} finally {
+			if (saved === undefined) delete process.env.USERPROFILE;
+			else process.env.USERPROFILE = saved;
 			await rm(dir, { recursive: true, force: true });
 		}
 	});
@@ -531,5 +548,25 @@ describe("files", () => {
 			await rm(dir, { recursive: true, force: true });
 			await rm(elsewhere, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("clipboard tools", () => {
+	it("uses wl-copy, then xclip, depending on the Linux session", () => {
+		const tools = (env: NodeJS.ProcessEnv) => clipboardCandidates(env, "linux").map((c) => c.tool);
+		assert.deepEqual(tools({ WAYLAND_DISPLAY: "wayland-0", DISPLAY: ":0" }), ["wl-copy", "xclip"]);
+		assert.deepEqual(tools({ DISPLAY: ":0" }), ["xclip"]);
+		assert.deepEqual(tools({}), []);
+	});
+
+	it("uses Windows PowerShell in a single-threaded apartment on Windows", () => {
+		const [candidate, ...rest] = clipboardCandidates({}, "win32");
+		assert.equal(rest.length, 0);
+		assert.equal(candidate?.tool, "powershell");
+		assert.equal(candidate?.command, "powershell.exe");
+		assert.ok(candidate?.args.includes("-STA"));
+		const script = Buffer.from(candidate!.args.at(-1)!, "base64").toString("utf16le");
+		assert.match(script, /SetData\('PNG'/);
+		assert.match(script, /\$env:CODE_IMAGE_PNG/);
 	});
 });
