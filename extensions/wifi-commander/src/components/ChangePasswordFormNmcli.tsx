@@ -8,12 +8,6 @@ interface ChangePasswordFormProps {
   onDone?: () => void;
 }
 
-/**
- * Quote a value for safe interpolation into the shell command string
- * built by executeNmcliCommand.
- */
-const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
-
 export default function ChangePasswordForm({
   network,
   onDone,
@@ -25,11 +19,11 @@ export default function ChangePasswordForm({
     });
 
     const modifyResult = await executeNmcliCommand("connection modify", [
-      shellQuote(network.uuid),
+      network.uuid,
       "wifi-sec.psk-flags",
       "0",
       "wifi-sec.psk",
-      shellQuote(password),
+      password,
     ]);
 
     if (!modifyResult.success) {
@@ -42,7 +36,7 @@ export default function ChangePasswordForm({
     }
 
     const activationResult = await executeNmcliCommand("connection up", [
-      shellQuote(network.uuid),
+      network.uuid,
     ]);
 
     if (activationResult.success) {

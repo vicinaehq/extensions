@@ -1,21 +1,49 @@
 import { showToast } from "@vicinae/api";
-import { executeCommand, type ExecResult } from "./execute-command";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import type { ExecResult } from "./execute-command";
 
+const execFileAsync = promisify(execFile);
 
+function subcommandParts(subcommand: string | string[]): string[] {
+  if (Array.isArray(subcommand)) return subcommand;
+  const trimmed = subcommand.trim();
+  return trimmed ? trimmed.split(/\s+/) : [];
+}
+
+async function executeFile(args: string[]): Promise<ExecResult> {
+  try {
+    const { stdout, stderr } = await execFileAsync("nmcli", args, {
+      timeout: 30000,
+      env: { ...process.env, LC_ALL: "C" },
+    });
+
+    return {
+      success: true,
+      stdout: stdout.trim(),
+      stderr: stderr.trim(),
+    };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "Unknown command error";
+
+    return {
+      success: false,
+      stdout: "",
+      stderr: errorMessage,
+      error: errorMessage,
+    };
+  }
+}
 
 /**
  * Execute an nmcli command with standardized error handling and toast notifications
  */
 export async function executeNmcliCommand(
-  subcommand: string,
+  subcommand: string | string[],
   args: string[] = []
 ): Promise<ExecResult> {
-  // Force the C locale so nmcli output is not localized: parsers rely on
-  // English state names such as "connected" and "activated".
-  const command = `LC_ALL=C nmcli ${subcommand} ${args.join(" ")}`;
-
   try {
-    const result = await executeCommand(command);
+    const result = await executeFile([...subcommandParts(subcommand), ...args]);
 
     if (!result.success) {
       await showToast({
@@ -46,12 +74,15 @@ export async function executeNmcliCommand(
  * Execute an nmcli command silently (no toast notifications)
  */
 export async function executeNmcliCommandSilent(
-  subcommand: string,
+  subcommand: string | string[],
   postArgs: string[] = [],
   preArgs: string[] = [],
 ): Promise<ExecResult> {
-  const command = `LC_ALL=C nmcli ${preArgs.join(" ")} ${subcommand} ${postArgs.join(" ")}`;
-  return executeCommand(command);
+  return executeFile([
+    ...preArgs,
+    ...subcommandParts(subcommand),
+    ...postArgs,
+  ]);
 }
 
 /**
