@@ -18,7 +18,7 @@ If neither works, the app gets a generic icon. Open the app once so the browser 
 
 ## Supported browsers
 
-Google Chrome, Chromium, Brave, Brave Origin, Microsoft Edge and Vivaldi, found on your `PATH`. Firefox is not supported because it has no app mode.
+Google Chrome, Chromium, Brave, Brave Origin, Microsoft Edge and Vivaldi, found on your `PATH` (Brave Origin launchers use `/opt/brave-origin-bin/brave-origin` directly when it exists, bypassing the `/usr/bin` wrapper). Firefox is not supported because it has no app mode.
 
 The launcher's `StartupWMClass` is set to the window class Chromium gives app windows (`<browser>-<host>__<path>-<profile>`), so docks match windows to the right launcher.
 

@@ -16,6 +16,12 @@ export type BrowserDefinition = {
 	name: string;
 	/** Executable names to look for on PATH, in order of preference. */
 	executables: string[];
+	/**
+	 * Absolute paths to use instead of PATH when present. Launchers must not
+	 * run the same file as $BROWSER: xdg-settings would then report the
+	 * launcher as the default browser, and the browser would think it isn't.
+	 */
+	preferredPaths?: string[];
 	/** Profile data directory, relative to $XDG_CONFIG_HOME. */
 	configDir: string;
 	wmPrefix: string;
@@ -47,6 +53,9 @@ export const BROWSERS: BrowserDefinition[] = [
 		id: "brave-origin",
 		name: "Brave Origin",
 		executables: ["brave-origin"],
+		// The AUR package's /usr/bin wrapper also adds the flags from
+		// brave-origin-flags.conf, which can override the app's profile.
+		preferredPaths: ["/opt/brave-origin-bin/brave-origin"],
 		configDir: "BraveSoftware/Brave-Origin",
 		wmPrefix: "brave",
 	},
@@ -69,7 +78,7 @@ export const BROWSERS: BrowserDefinition[] = [
 export type Profile = { directory: string; name: string };
 
 export type InstalledBrowser = BrowserDefinition & {
-	/** Absolute path of the executable found on PATH. */
+	/** Absolute path of the executable: a preferred path, or else the one found on PATH. */
 	executable: string;
 	profiles: Profile[];
 };
@@ -81,6 +90,11 @@ const isExecutable = async (file: string) => {
 	} catch {
 		return false;
 	}
+};
+
+const findFirstExecutable = async (files: string[]) => {
+	for (const file of files) if (await isExecutable(file)) return file;
+	return undefined;
 };
 
 const findOnPath = async (names: string[]) => {
@@ -129,7 +143,9 @@ const readProfiles = async (browser: BrowserDefinition): Promise<Profile[]> => {
 export const findInstalledBrowsers = async (): Promise<InstalledBrowser[]> => {
 	const found = await Promise.all(
 		BROWSERS.map(async (browser) => {
-			const executable = await findOnPath(browser.executables);
+			const executable =
+				(await findFirstExecutable(browser.preferredPaths ?? [])) ??
+				(await findOnPath(browser.executables));
 			if (!executable) return undefined;
 			return { ...browser, executable, profiles: await readProfiles(browser) };
 		}),
