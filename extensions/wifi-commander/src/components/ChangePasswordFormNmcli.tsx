@@ -1,13 +1,7 @@
-import {
-  Action,
-  ActionPanel,
-  Form,
-  Icon,
-  showToast,
-  useNavigation,
-} from "@vicinae/api";
+import { showToast } from "@vicinae/api";
 import { executeNmcliCommand } from "../utils/execute-nmcli";
 import type { SavedNetwork } from "../utils/wifi-helpers-nmcli";
+import PasswordFieldForm from "./PasswordFieldForm";
 
 interface ChangePasswordFormProps {
   network: SavedNetwork;
@@ -24,19 +18,7 @@ export default function ChangePasswordForm({
   network,
   onDone,
 }: ChangePasswordFormProps) {
-  const { pop } = useNavigation();
-
-  const handleSubmit = async (values: { password?: string }) => {
-    const { password } = values;
-
-    if (!password) {
-      await showToast({
-        title: "Password Required",
-        message: "Please enter the new password for the network.",
-      });
-      return;
-    }
-
+  const handleSubmit = async (password: string) => {
     await showToast({
       title: "Updating Password...",
       message: `Updating password for ${network.name}`,
@@ -56,7 +38,7 @@ export default function ChangePasswordForm({
         message:
           modifyResult.error || `Could not update password for ${network.name}`,
       });
-      return;
+      return false;
     }
 
     const activationResult = await executeNmcliCommand("connection up", [
@@ -77,28 +59,14 @@ export default function ChangePasswordForm({
       });
     }
 
-    onDone?.();
-    pop();
+    return true;
   };
 
   return (
-    <Form
-      navigationTitle={`Change password for ${network.name}`}
-      actions={
-        <ActionPanel>
-          <Action.SubmitForm
-            title="Save and Connect"
-            icon={Icon.Key}
-            onSubmit={handleSubmit}
-          />
-        </ActionPanel>
-      }
-    >
-      <Form.PasswordField
-        id="password"
-        title="New Password"
-        placeholder="Enter new network password"
-      />
-    </Form>
+    <PasswordFieldForm
+      navigationTitle={`Save password and connect to ${network.name}`}
+      onSubmit={handleSubmit}
+      onDone={onDone}
+    />
   );
 }
