@@ -1,0 +1,153 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "when-is",
+  "title": "When Is",
+  "description": "Turn natural language phrases like \"two Fridays from now\" or \"from tomorrow to in three weeks\" into dates and date ranges, and create calendar events from them.",
+  "icon": "extension_icon.png",
+  "author": "Hyftar",
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "when-is",
+      "title": "Parse date / time",
+      "subtitle": "Natural language dates",
+      "description": "Parse a natural language date or date range and act on it.",
+      "mode": "view",
+      "arguments": [
+        {
+          "name": "phrase",
+          "type": "text",
+          "placeholder": "e.g. two Fridays from now",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "create-event",
+      "title": "Create Event",
+      "subtitle": "When Is",
+      "description": "Create a calendar event from a natural language date or range.",
+      "mode": "view",
+      "arguments": [
+        {
+          "name": "when",
+          "type": "text",
+          "placeholder": "e.g. friday 9-5",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "preferences": [
+    {
+      "name": "weekStartsOn",
+      "title": "Week Starts On",
+      "description": "First day of the week, used for \"this week\", \"next week\" and similar periods.",
+      "type": "dropdown",
+      "required": false,
+      "default": "1",
+      "data": [
+        {
+          "title": "Monday",
+          "value": "1"
+        },
+        {
+          "title": "Sunday",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "name": "nextWeekday",
+      "title": "Meaning of \"Next <Weekday>\"",
+      "description": "Whether \"next Friday\" means the upcoming Friday or the Friday of the following week.",
+      "type": "dropdown",
+      "required": false,
+      "default": "upcoming",
+      "data": [
+        {
+          "title": "Upcoming occurrence",
+          "value": "upcoming"
+        },
+        {
+          "title": "Occurrence in the following week",
+          "value": "following-week"
+        }
+      ]
+    },
+    {
+      "name": "defaultDuration",
+      "title": "Default Event Duration",
+      "description": "Duration of events created from a single date with a time.",
+      "type": "dropdown",
+      "required": false,
+      "default": "60",
+      "data": [
+        {
+          "title": "15 minutes",
+          "value": "15"
+        },
+        {
+          "title": "30 minutes",
+          "value": "30"
+        },
+        {
+          "title": "1 hour",
+          "value": "60"
+        },
+        {
+          "title": "1 hour 30 minutes",
+          "value": "90"
+        },
+        {
+          "title": "2 hours",
+          "value": "120"
+        }
+      ]
+    },
+    {
+      "name": "eventTarget",
+      "title": "Create Events In",
+      "description": "Where new events are sent by default.",
+      "type": "dropdown",
+      "required": false,
+      "default": "ics",
+      "data": [
+        {
+          "title": "Default calendar app (.ics file)",
+          "value": "ics"
+        },
+        {
+          "title": "Google Calendar",
+          "value": "google"
+        },
+        {
+          "title": "Outlook.com",
+          "value": "outlook"
+        }
+      ]
+    },
+    {
+      "name": "browser",
+      "title": "Browser",
+      "description": "Browser used for Google Calendar and Outlook.com links. Leave empty to use your desktop's default browser.",
+      "type": "appPicker",
+      "required": false
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "typecheck": "tsc --noEmit",
+    "test": "TZ=America/Toronto vitest run"
+  },
+  "dependencies": {
+    "@vicinae/api": "0.30.1",
+    "chrono-node": "^2.10.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}
