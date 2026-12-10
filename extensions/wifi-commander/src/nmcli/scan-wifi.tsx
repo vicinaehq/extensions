@@ -13,6 +13,7 @@ import {
   executeNmcliCommand,
   executeNmcliCommandSilent,
 } from "../utils/execute-nmcli";
+import { getNetworkDisplay } from "../utils/network-display";
 import {
   loadSavedNetworks,
   loadWifiDevice,
@@ -55,6 +56,12 @@ export default function ScanWifiNmcli() {
 
       const result = await executeNmcliCommandSilent(
         "device wifi list --rescan yes",
+        [],
+        [
+          "-t",
+          "-f",
+          "IN-USE,BSSID,SSID,MODE,CHAN,RATE,SIGNAL,BARS,SECURITY",
+        ],
       );
 
       if (!result.success) {
@@ -94,9 +101,7 @@ export default function ScanWifiNmcli() {
         title: "Connecting...",
         message: `Attempting to connect to open network ${ssid}`,
       });
-      const result = await executeNmcliCommand("device wifi connect", [
-        `"${ssid}"`,
-      ]);
+      const result = await executeNmcliCommand("device wifi connect", [ssid]);
       if (result.success) {
         await showToast({
           title: "Connection Successful",
@@ -115,7 +120,7 @@ export default function ScanWifiNmcli() {
         title: "Connecting...",
         message: `Connecting to saved network ${ssid}`,
       });
-      const result = await executeNmcliCommand("connection up", [`"${ssid}"`]);
+      const result = await executeNmcliCommand("connection up", [ssid]);
       if (result.success) {
         await showToast({
           title: "Connection Successful",
@@ -165,13 +170,6 @@ export default function ScanWifiNmcli() {
         message: result.error || "Could not disconnect from current network",
       });
     }
-  };
-
-  const getSignalIcon = (signal: number) => {
-    if (signal >= 75) return Icon.Wifi;
-    if (signal >= 50) return Icon.Wifi;
-    if (signal >= 25) return Icon.Wifi;
-    return Icon.Wifi;
   };
 
   const getSecurityIcon = (security: string) => {
@@ -242,12 +240,11 @@ export default function ScanWifiNmcli() {
           <List.Item
             key={`${network.bssid}-${network.ssid || "hidden"}`}
             title={network.ssid || "Hidden Network"}
-            icon={{
-              source: network.inUse
-                ? Icon.CheckCircle
-                : getSignalIcon(network.signal),
-              tintColor: network.inUse ? Color.Green : "white",
-            }}
+            icon={getNetworkDisplay({
+              connected: network.inUse,
+              connectedStyle: "signal",
+              bars: network.bars,
+            })}
             accessories={[
               {
                 icon: getSecurityIcon(network.security),

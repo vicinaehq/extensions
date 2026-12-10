@@ -39,46 +39,26 @@ export interface CurrentConnection {
 export function parseWifiList(output: string): WifiNetwork[] {
   const lines = output.split("\n").filter((line) => line.trim());
 
-  if (lines.length < 2) {
-    return [];
-  }
-
   return lines
-    .slice(1)
     .map((line) => {
-      // Check if the line starts with * (connected network)
-      const startsWithAsterisk = line.trim().startsWith("*");
-      const cleanLine = startsWithAsterisk ? line.trim().substring(1).trim() : line.trim();
-
-      // Split by multiple spaces to handle the fixed-width format
-      const parts = cleanLine.split(/\s{2,}/);
-
-      if (parts.length < 8) return null;
-
-      // Extract fields based on their known positions
-      // Format: BSSID SSID MODE CHAN RATE SIGNAL BARS SECURITY
-      const bssid = parts[0] || "";
-      const ssid = parts[1] || "";
-      const mode = parts[2] || "";
-      const channel = parseInt(parts[3] || "0", 10);
-      const rate = parts[4] || "";
-      const signal = parseInt(parts[5] || "0", 10);
-      const bars = parts[6] || "";
-      const security = parts[7] || "";
+      // Terse format:
+      // IN-USE:BSSID:SSID:MODE:CHAN:RATE:SIGNAL:BARS:SECURITY
+      const [inUse, bssid, ssid, mode, channel, rate, signal, bars, security] =
+        splitTerseLine(line);
 
       return {
-        inUse: startsWithAsterisk,
-        bssid,
-        ssid,
-        mode,
-        channel,
-        rate,
-        signal,
-        bars,
-        security,
+        inUse: inUse?.trim() === "*",
+        bssid: bssid || "",
+        ssid: ssid || "",
+        mode: mode || "",
+        channel: parseInt(channel || "0", 10),
+        rate: rate || "",
+        signal: parseInt(signal || "0", 10),
+        bars: bars || "",
+        security: security || "",
       };
     })
-    .filter(Boolean) as WifiNetwork[];
+    .filter((network) => network.bssid);
 }
 
 /**
@@ -87,27 +67,47 @@ export function parseWifiList(output: string): WifiNetwork[] {
 export function parseSavedConnections(output: string): SavedNetwork[] {
   const lines = output.split("\n").filter((line) => line.trim());
 
-  if (lines.length < 2) {
-    return [];
-  }
-
   return lines
-    .slice(1)
     .map((line) => {
-      const parts = line.split(/\s{2,}/);
-      if (parts.length < 4) return null;
+      // Terse format: NAME:UUID:TYPE:DEVICE:STATE:TIMESTAMP
+      const [name, uuid, type, device, state, timestamp] =
+        splitTerseLine(line);
+
+      if (!type?.includes("wireless")) return null;
 
       return {
-        name: parts[0] || "",
-        uuid: parts[1] || "",
-        type: parts[2] || "",
-        device: parts[3] || "",
-        state: parts[4] || "",
-        timestamp: parseInt(parts[5] || "0", 10),
+        name: name || "",
+        uuid: uuid || "",
+        type: "wifi",
+        device: device || "",
+        state: state || "",
+        timestamp: parseInt(timestamp || "0", 10),
       };
     })
-    .filter((network) => network?.type === "wifi")
     .filter(Boolean) as SavedNetwork[];
+}
+
+/**
+ * Split a terse (colon-separated) nmcli line, honoring `\:` and `\\` escapes.
+ */
+function splitTerseLine(line: string): string[] {
+  const parts: string[] = [];
+  let current = "";
+
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === "\\" && i + 1 < line.length) {
+      current += line[++i];
+    } else if (char === ":") {
+      parts.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+
+  parts.push(current);
+  return parts;
 }
 
 /**
@@ -115,16 +115,15 @@ export function parseSavedConnections(output: string): SavedNetwork[] {
  */
 export function parseWifiDevice(output: string): WifiDevice | null {
   const lines = output.split("\n").filter((line) => line.trim());
-  const wifiDeviceLine = lines.find((line) => line.includes("wifi"));
 
-  if (wifiDeviceLine) {
-    const parts = wifiDeviceLine.split(/\s{2,}/);
-    if (parts.length >= 4) {
+  for (const line of lines) {
+    const [name, type, state, connection] = splitTerseLine(line);
+    if (type === "wifi") {
       return {
-        name: parts[0] || "",
-        type: parts[1] || "",
-        state: parts[2] || "",
-        connection: parts[3] || "",
+        name: name || "",
+        type: type || "",
+        state: state || "",
+        connection: connection || "",
       };
     }
   }
@@ -170,6 +169,7 @@ export function sortNetworks(networks: WifiNetwork[]): WifiNetwork[] {
 export async function loadSavedNetworks(): Promise<SavedNetwork[]> {
   try {
     const result = await executeNmcliCommandSilent("connection show", [], [
+      "-t",
       "-f",
       "NAME,UUID,TYPE,DEVICE,STATE,TIMESTAMP",
     ]);
@@ -190,7 +190,11 @@ export async function loadSavedNetworks(): Promise<SavedNetwork[]> {
  */
 export async function loadWifiDevice(): Promise<WifiDevice | null> {
   try {
-    const result = await executeNmcliCommandSilent("device status");
+    const result = await executeNmcliCommandSilent("device status", [], [
+      "-t",
+      "-f",
+      "DEVICE,TYPE,STATE,CONNECTION",
+    ]);
     if (result.success) {
       return parseWifiDevice(result.stdout);
     }
