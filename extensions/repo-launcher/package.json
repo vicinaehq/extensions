@@ -1,0 +1,123 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "repo-launcher",
+  "title": "Repo Launcher",
+  "description": "Find git repositories in your project folders and open them in your editor, a terminal, or Herdr",
+  "icon": "icon.png",
+  "author": "Shanki200801",
+  "license": "MIT",
+  "platforms": [
+    "Linux"
+  ],
+  "commands": [
+    {
+      "name": "search-repos",
+      "title": "Search Repos",
+      "description": "List git repos and open one in your editor, terminal or Herdr",
+      "mode": "view",
+      "keywords": [
+        "code",
+        "vscode",
+        "repo",
+        "git",
+        "project",
+        "terminal",
+        "kitty",
+        "herdr"
+      ]
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint"
+  },
+  "dependencies": {
+    "@vicinae/api": "0.30.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0"
+  },
+  "categories": [
+    "Developer Tools"
+  ],
+  "preferences": [
+    {
+      "name": "roots",
+      "type": "textfield",
+      "title": "Search Folders",
+      "description": "Comma-separated folders to scan for git repos. ~ is expanded.",
+      "required": false,
+      "default": "~/Projects",
+      "placeholder": "~/Projects, ~/Code"
+    },
+    {
+      "name": "maxDepth",
+      "type": "textfield",
+      "title": "Max Depth",
+      "description": "How many folder levels deep to look for repos.",
+      "required": false,
+      "default": "5"
+    },
+    {
+      "name": "ignore",
+      "type": "textfield",
+      "title": "Ignored Folders",
+      "description": "Comma-separated folder names to skip while scanning.",
+      "required": false,
+      "default": "node_modules, vendor, target, dist, build, venv, .venv, __pycache__"
+    },
+    {
+      "name": "editor",
+      "type": "appPicker",
+      "title": "Editor",
+      "description": "App used by the primary action to open a repo.",
+      "required": false,
+      "default": "com.microsoft.VSCode"
+    },
+    {
+      "name": "terminalCommand",
+      "type": "textfield",
+      "title": "Terminal Command",
+      "description": "Command that opens a terminal in the repo; {path} is replaced by the repo folder (no shell is used). Leave empty to use the Vicinae default terminal.",
+      "required": false,
+      "default": "",
+      "placeholder": "kitty --directory {path}"
+    },
+    {
+      "name": "herdr",
+      "type": "checkbox",
+      "title": "Herdr",
+      "label": "Show \"Open in Herdr\" action (needs herdr-app)",
+      "description": "Adds an action that opens the repo in the Herdr terminal app.",
+      "required": false,
+      "default": false
+    },
+    {
+      "name": "herdrTarget",
+      "type": "dropdown",
+      "title": "Herdr Opens As",
+      "description": "Where Herdr opens the repo.",
+      "required": false,
+      "default": "tab",
+      "data": [
+        {
+          "title": "New tab",
+          "value": "tab"
+        },
+        {
+          "title": "New space",
+          "value": "space"
+        },
+        {
+          "title": "Split right",
+          "value": "right"
+        },
+        {
+          "title": "Split down",
+          "value": "down"
+        }
+      ]
+    }
+  ]
+}
