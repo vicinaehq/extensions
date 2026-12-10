@@ -1,0 +1,50 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "ip-lookup",
+  "title": "IP Lookup",
+  "description": "Show your public IPv4 and IPv6 addresses with their location, or look up the ISP, country and city of any IP address",
+  "categories": [
+    "Developer Tools",
+    "Web"
+  ],
+  "license": "MIT",
+  "author": "despinozap",
+  "contributors": [],
+  "pastContributors": [],
+  "icon": "extension_icon.png",
+  "commands": [
+    {
+      "name": "ip-lookup",
+      "title": "IP Lookup",
+      "subtitle": "My IP",
+      "description": "Display your public IPv4 and IPv6 addresses, their location, or look up any IP address",
+      "mode": "view",
+      "arguments": [
+        {
+          "name": "ip",
+          "type": "text",
+          "required": false,
+          "placeholder": "IP address (leave blank for your own)"
+        }
+      ]
+    }
+  ],
+  "preferences": [],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "eslint . --ext .ts,.tsx",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.30.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/node": "^24.10.1",
+    "eslint": "^9.39.1",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.47.0"
+  }
+}
