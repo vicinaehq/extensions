@@ -1,0 +1,50 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "semsearch",
+  "title": "SemSearch",
+  "description": "100% local multimodal semantic search across photos, videos, audio, PDFs, screenshots (OCR), and Obsidian notes via semsearch",
+  "categories": [
+    "Productivity",
+    "System"
+  ],
+  "license": "MIT",
+  "platforms": [
+    "Linux"
+  ],
+  "author": "m24ih",
+  "contributors": [],
+  "pastContributors": [],
+  "icon": "extension_icon.png",
+  "commands": [
+    {
+      "name": "search",
+      "title": "Semantic Search",
+      "subtitle": "SemSearch",
+      "description": "Search local files, media, OCR screenshots, and Obsidian notes by meaning",
+      "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "daemonUrl",
+      "type": "textfield",
+      "title": "Daemon URL",
+      "description": "Local HTTP endpoint of semsearch-daemon",
+      "default": "http://127.0.0.1:47821",
+      "required": false
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.31.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "typescript": "^5.8.0"
+  }
+}
