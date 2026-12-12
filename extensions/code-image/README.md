@@ -68,10 +68,17 @@ Preference changes apply the next time a command starts.
 
 ## Requirements
 
-- Linux
-- `wl-clipboard` (Wayland) or `xclip` (X11) to copy images. The Vicinae clipboard API cannot hold image data, so the PNG is piped to `wl-copy --type image/png` or `xclip -selection clipboard -target image/png`. Without either tool, the PNG is copied as a file reference and a toast explains why
-- Optional (Linux): `fontconfig`; `fc-match` locates system fonts for characters the bundled fonts lack, such as CJK
-- Optional (Linux): a CBDT colour emoji font such as Noto Color Emoji, for emoji
+Code Image runs on Linux and Windows. Saving PNG and SVG files works without a clipboard tool.
+
+To copy an image directly into another app, Code Image uses the following tools.
+
+- **Linux (Wayland)** — Install `wl-clipboard` for `wl-copy`.
+- **Linux (X11)** — Install `xclip`.
+- **Windows** — Code Image uses Windows PowerShell (`powershell.exe`) with `System.Windows.Forms` to copy the PNG and a bitmap for older apps.
+
+If no clipboard tool is available, Code Image copies a file reference and shows a notice. You can paste the file into a file manager or another app that accepts files.
+
+On Linux, `fontconfig` is optional. Its `fc-match` tool finds system fonts for characters missing from the bundled fonts, such as CJK characters. For colour emoji, install a CBDT font such as Noto Color Emoji.
 
 ## Installation
 

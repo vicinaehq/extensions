@@ -65,7 +65,7 @@ export function clipboardCandidates(
 	if (platform === "win32") {
 		// -STA: the Windows clipboard requires a single-threaded apartment.
 		const encoded = Buffer.from(WINDOWS_SCRIPT, "utf16le").toString("base64");
-		const args = ["-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded];
+		const args = ["-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", encoded];
 		return [{ tool: "powershell", command: "powershell.exe", args }];
 	}
 	const list: Candidate[] = [];
@@ -144,7 +144,7 @@ export async function copyPngToClipboard(
 		tried.push(candidate.tool);
 		try {
 			if (candidate.tool === "powershell") await runWindows(candidate, png, env);
-			else await runTool(candidate.command, candidate.args, { input: png, timeoutMs: TIMEOUT_MS });
+			else await runTool(candidate.command, candidate.args, { input: png, env, timeoutMs: TIMEOUT_MS });
 			return candidate.tool;
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;

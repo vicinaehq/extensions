@@ -52,6 +52,8 @@ export function slugify(title: string): string {
 		.replace(/[^\w.-]+/g, "-")
 		.replace(/^[-.]+|[-.]+$/g, "")
 		.slice(0, 60);
+	// Windows reserves device names even before a file extension (e.g. CON.ts-<timestamp>.png).
+	if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(slug)) return `_${slug}`;
 	return slug || "code";
 }
 

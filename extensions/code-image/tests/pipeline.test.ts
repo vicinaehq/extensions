@@ -19,9 +19,9 @@ import { renderPng, shareRepeatedImages } from "../src/lib/rasterize";
 import { erf, splitColor } from "../src/lib/svg";
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
-import { resolveSaveDirectory, writeFileAtomic, writeNewFile } from "../src/lib/save";
+import { resolveSaveDirectory, slugify, writeFileAtomic, writeNewFile } from "../src/lib/save";
 import { sweepStaleSessions, TempFiles } from "../src/lib/temp-files";
-import { clipboardCandidates } from "../src/lib/clipboard-image";
+import { clipboardCandidates, ClipboardToolMissingError, copyPngToClipboard } from "../src/lib/clipboard-image";
 
 const root = process.env.CODE_IMAGE_ROOT ?? process.cwd();
 let engine: CodeImageEngine;
@@ -417,6 +417,13 @@ describe("fonts and style options", () => {
 });
 
 describe("files", () => {
+	it("keeps exported filenames portable when a title starts with a Windows device name", () => {
+		assert.equal(slugify("CON.ts"), "_CON.ts");
+		assert.equal(slugify("lpt1.test.js"), "_lpt1.test.js");
+		assert.equal(slugify("console.ts"), "console.ts");
+		assert.equal(slugify("com10.js"), "com10.js");
+	});
+
 	it("removes the temporary file when an atomic write fails", async () => {
 		const dir = await mkdtemp(path.join(os.tmpdir(), "code-image-test-"));
 		try {
@@ -557,6 +564,20 @@ describe("clipboard tools", () => {
 		assert.deepEqual(tools({ WAYLAND_DISPLAY: "wayland-0", DISPLAY: ":0" }), ["wl-copy", "xclip"]);
 		assert.deepEqual(tools({ DISPLAY: ":0" }), ["xclip"]);
 		assert.deepEqual(tools({}), []);
+	});
+
+	it("reports missing Linux tools in the supplied session", { skip: process.platform !== "linux" }, async () => {
+		const dir = await mkdtemp(path.join(os.tmpdir(), "code-image-test-"));
+		try {
+			const env = { PATH: dir, WAYLAND_DISPLAY: "wayland-0", DISPLAY: ":0" };
+			await assert.rejects(copyPngToClipboard(new Uint8Array(), env), (error) => {
+				assert.ok(error instanceof ClipboardToolMissingError);
+				assert.deepEqual(error.tried, ["wl-copy", "xclip"]);
+				return true;
+			});
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 
 	it("uses Windows PowerShell in a single-threaded apartment on Windows", () => {
