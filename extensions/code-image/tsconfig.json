@@ -1,0 +1,28 @@
+{
+	"$schema": "https://json.schemastore.org/tsconfig",
+	"include": [
+		"src/**/*",
+		"vicinae-env.d.ts"
+	],
+	"compilerOptions": {
+		"lib": [
+			"ES2023"
+		],
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"target": "ES2022",
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"noImplicitOverride": true,
+		"isolatedModules": true,
+		"esModuleInterop": true,
+		"skipLibCheck": true,
+		"forceConsistentCasingInFileNames": true,
+		"resolveJsonModule": true,
+		"jsx": "react-jsx",
+		"types": [
+			"node"
+		],
+		"noEmit": true
+	}
+}
