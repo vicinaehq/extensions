@@ -18,10 +18,15 @@ Turn code snippets into syntax-highlighted PNG and SVG images, fully offline, ri
 
 ## Commands
 
-| Command                 | Title                 | Description                                                                                  |
-| ----------------------- | --------------------- | -------------------------------------------------------------------------------------------- |
-| `create-code-image`     | Create Code Image     | Style a snippet with a live preview, then copy or save it as PNG or SVG                      |
-| `quick-copy-code-image` | Quick Copy Code Image | Render the code on the clipboard with your saved look and copy the PNG back to the clipboard |
+| Command                     | Title                     | Description                                                                                  |
+| --------------------------- | ------------------------- | -------------------------------------------------------------------------------------------- |
+| `create-code-image`         | Create Code Image         | Style a snippet with a live preview, then copy or save it as PNG or SVG                      |
+| `create-from-selected-text` | Create from Selected Text | Open the editor with code selected in another app                                            |
+| `quick-copy-code-image`     | Quick Copy Code Image     | Render the code on the clipboard with your saved look and copy the PNG back to the clipboard |
+
+### Create from Selected Text
+
+Select code in another app and run **Create from Selected Text** in Vicinae. You can assign the command a hotkey to open the editor directly. The command uses Vicinae’s selection API and ignores the clipboard prefill preference. If the app or desktop doesn’t expose the selection, the editor opens blank so you can paste the code.
 
 ### Keyboard Shortcuts
 
@@ -51,7 +56,7 @@ The editor form keeps per-image choices (theme, dark mode, line numbers, frame, 
 | Export Scale   | Dropdown  | 2×             | Pixel density of exported PNGs                                                                                          |
 | Preview Size   | Dropdown  | Standard       | Size of the live preview in the form                                                                                    |
 | Tab Width      | Dropdown  | 4 spaces       | Spaces per tab character                                                                                                |
-| Clipboard      | Checkbox  | On             | Prefill the editor with the text on the clipboard                                                                       |
+| Clipboard      | Checkbox  | On             | Prefill Create Code Image with clipboard text                                                                           |
 | Save Location  | Directory | Pictures       | Folder for saved files (XDG Pictures on Linux, then `~/Pictures`, `~/Downloads` or home)                                |
 
 Preference changes apply the next time a command starts.

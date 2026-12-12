@@ -5,16 +5,17 @@ import {
 	Clipboard,
 	Form,
 	Icon,
-	type LaunchProps,
+	getSelectedText,
 	openExtensionPreferences,
 	showToast,
 	Toast,
 	useNavigation,
 } from "@vicinae/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { readEditorInput } from "./lib/editor-input";
 import type { PreparedImage, RenderRequest } from "./lib/engine";
 import { AUTO_LANGUAGE, LANGUAGES, languageTitle } from "./lib/languages";
-import { decideExportScale, fmt, MAX_CODE_CHARS } from "./lib/limits";
+import { decideExportScale, fmt } from "./lib/limits";
 import {
 	type Appearance,
 	DEFAULT_APPEARANCE,
@@ -84,8 +85,13 @@ function previewMarkup(state: PreviewState, requestedScale: number): string {
 	return lines.join("<br>");
 }
 
-export default function CreateCodeImage(_props: LaunchProps) {
+export default function CreateCodeImage() {
+	return <CodeImageEditor />;
+}
+
+export function CodeImageEditor({ fromSelection = false }: { fromSelection?: boolean }) {
 	const prefs = useMemo(() => preferences(), []);
+	const source = fromSelection ? "selection" : prefs.prefillFromClipboard ? "clipboard" : "empty";
 	// Preferences are fixed for the lifetime of a command; changes apply on the next launch.
 	const style = useMemo(() => styleOptions(), []);
 	const box = PREVIEW_BOXES[prefs.previewSize] ?? PREVIEW_BOXES.standard;
@@ -102,27 +108,30 @@ export default function CreateCodeImage(_props: LaunchProps) {
 	// Set once the user changes appearance; a late load must not overwrite that.
 	const appearanceDirty = useRef(false);
 
-	// Initial load: saved appearance + optional clipboard prefill.
+	// Initial load: load the appearance and input together before showing the editable form.
 	useEffect(() => {
 		let cancelled = false;
 		(async () => {
-			const [saved, clip] = await Promise.all([
+			const [saved, input] = await Promise.all([
 				loadAppearance(),
-				prefs.prefillFromClipboard ? Clipboard.readText().catch(() => "") : Promise.resolve(""),
+				readEditorInput(source, getSelectedText, () => Clipboard.readText()),
 			]);
 			if (cancelled) return;
 			if (!appearanceDirty.current) {
 				setAppearanceState(saved);
 				setCustomWidthText(String(saved.customWidth));
 			}
-			if (clip.trim() && clip.length <= MAX_CODE_CHARS) setCode(clip);
+			setCode(input.code);
+			if (input.notice) {
+				await showToast({ style: Toast.Style.Failure, title: "No code loaded", message: input.notice });
+			}
 		})();
 		// Warm up fonts/WASM while the form appears.
 		getEngine().catch(() => undefined);
 		return () => {
 			cancelled = true;
 		};
-	}, [prefs.prefillFromClipboard]);
+	}, [source]);
 
 	const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const pendingSave = useRef<Appearance | undefined>(undefined);

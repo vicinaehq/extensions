@@ -1,4 +1,4 @@
-/** Vicinae-specific glue shared by both commands. */
+/** Vicinae-specific glue shared by all commands. */
 import { environment, getPreferenceValues, LocalStorage } from "@vicinae/api";
 import { CodeImageEngine } from "../lib/engine";
 import {

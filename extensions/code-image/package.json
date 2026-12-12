@@ -34,6 +34,22 @@
       "mode": "view"
     },
     {
+      "name": "create-from-selected-text",
+      "title": "Create from Selected Text",
+      "subtitle": "Code Image",
+      "description": "Open the Code Image editor with the text selected in another application.",
+      "keywords": [
+        "code",
+        "selection",
+        "snippet",
+        "screenshot",
+        "image",
+        "png",
+        "svg"
+      ],
+      "mode": "view"
+    },
+    {
       "name": "quick-copy-code-image",
       "title": "Quick Copy Code Image",
       "subtitle": "Code Image",
@@ -315,7 +331,7 @@
       "type": "checkbox",
       "default": true,
       "required": false,
-      "description": "When the editor opens, start with the text currently on the clipboard."
+      "description": "Start Create Code Image with the text currently on the clipboard."
     },
     {
       "name": "saveDirectory",
