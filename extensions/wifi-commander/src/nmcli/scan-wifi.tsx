@@ -7,8 +7,12 @@ import {
   showToast,
   useNavigation,
 } from "@vicinae/api";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ConnectForm from "../components/ConnectFormNmcli";
+import ConnectDisconnectActions from "../components/ConnectDisconnectActions";
+import ConnectHiddenForm, {
+  ConnectHiddenAction,
+} from "../components/ConnectHiddenFormNmcli";
 import {
   executeNmcliCommand,
   executeNmcliCommandSilent,
@@ -39,6 +43,8 @@ export default function ScanWifiNmcli() {
   });
   const [savedNetworks, setSavedNetworks] = useState<SavedNetwork[]>([]);
   const [wifiDevice, setWifiDevice] = useState<WifiDevice | null>(null);
+  const connectingSsids = useRef(new Set<string>());
+  const disconnecting = useRef(false);
 
   const loadWifiDeviceData = async () => {
     const device = await loadWifiDevice();
@@ -91,51 +97,61 @@ export default function ScanWifiNmcli() {
     }
   };
 
+  const handleConnectHidden = () => {
+    push(
+      <ConnectHiddenForm
+        onDone={async () => {
+          await scanWifi();
+          await loadSavedNetworksData();
+          await loadWifiDeviceData();
+        }}
+      />,
+    );
+  };
+
   const handleConnect = async (ssid: string, security: string) => {
+    if (scanResult.networks.some((network) => network.ssid === ssid && network.inUse)) return;
+    if (wifiDevice?.connection === ssid && wifiDevice.state === "connecting") return;
+    if (connectingSsids.current.has(ssid)) return;
+
     // Check if this network is already saved
     const isSaved = savedNetworks.some((network) => network.name === ssid);
+    const isOpen = !security || security.toLowerCase() === "open";
 
-    // If the network is not secure, connect directly
-    if (!security || security.toLowerCase() === "open") {
-      await showToast({
-        title: "Connecting...",
-        message: `Attempting to connect to open network ${ssid}`,
-      });
-      const result = await executeNmcliCommand("device wifi connect", [ssid]);
-      if (result.success) {
-        await showToast({
-          title: "Connection Successful",
-          message: `Successfully connected to ${ssid}`,
-        });
-        scanWifi(); // Refresh the list to show connected status
-      } else {
-        await showToast({
-          title: "Connection Failed",
-          message: result.error || `Could not connect to ${ssid}`,
-        });
-      }
-    } else if (isSaved) {
-      // If the network is saved, connect using the saved connection
-      await showToast({
-        title: "Connecting...",
-        message: `Connecting to saved network ${ssid}`,
-      });
-      const result = await executeNmcliCommand("connection up", [ssid]);
-      if (result.success) {
-        await showToast({
-          title: "Connection Successful",
-          message: `Successfully connected to ${ssid}`,
-        });
-        scanWifi(); // Refresh the list to show connected status
-      } else {
-        await showToast({
-          title: "Connection Failed",
-          message: result.error || `Could not connect to ${ssid}`,
-        });
-      }
-    } else {
+    if (!isOpen && !isSaved) {
       // If the network is secure and not saved, push the password form
       push(<ConnectForm ssid={ssid} />);
+      return;
+    }
+
+    connectingSsids.current.add(ssid);
+    try {
+      await showToast({
+        title: "Connecting...",
+        message: isOpen
+          ? `Attempting to connect to open network ${ssid}`
+          : `Connecting to saved network ${ssid}`,
+      });
+
+      const result = await executeNmcliCommand(
+        isOpen ? "device wifi connect" : "connection up",
+        [ssid],
+      );
+
+      if (result.success) {
+        await showToast({
+          title: "Connection Successful",
+          message: `Successfully connected to ${ssid}`,
+        });
+        scanWifi(); // Refresh the list to show connected status
+      } else {
+        await showToast({
+          title: "Connection Failed",
+          message: result.error || `Could not connect to ${ssid}`,
+        });
+      }
+    } finally {
+      connectingSsids.current.delete(ssid);
     }
   };
 
@@ -147,28 +163,34 @@ export default function ScanWifiNmcli() {
       });
       return;
     }
+    if (disconnecting.current) return;
 
-    await showToast({
-      title: "Disconnecting...",
-      message: "Disconnecting from current network",
-    });
-
-    const result = await executeNmcliCommand("device disconnect", [
-      wifiDevice.name,
-    ]);
-
-    if (result.success) {
+    disconnecting.current = true;
+    try {
       await showToast({
-        title: "Disconnected",
-        message: "Successfully disconnected from current network",
+        title: "Disconnecting...",
+        message: "Disconnecting from current network",
       });
-      loadWifiDeviceData(); // Refresh device status
-      scanWifi(); // Refresh the list to update connection status
-    } else {
-      await showToast({
-        title: "Disconnect Failed",
-        message: result.error || "Could not disconnect from current network",
-      });
+
+      const result = await executeNmcliCommand("device disconnect", [
+        wifiDevice.name,
+      ]);
+
+      if (result.success) {
+        await showToast({
+          title: "Disconnected",
+          message: "Successfully disconnected from current network",
+        });
+        loadWifiDeviceData(); // Refresh device status
+        scanWifi(); // Refresh the list to update connection status
+      } else {
+        await showToast({
+          title: "Disconnect Failed",
+          message: result.error || "Could not disconnect from current network",
+        });
+      }
+    } finally {
+      disconnecting.current = false;
     }
   };
 
@@ -199,6 +221,7 @@ export default function ScanWifiNmcli() {
                 icon={Icon.ArrowClockwise}
                 onAction={scanWifi}
               />
+              <ConnectHiddenAction onAction={handleConnectHidden} />
             </ActionPanel>
           }
         />
@@ -220,6 +243,7 @@ export default function ScanWifiNmcli() {
                 icon={Icon.ArrowClockwise}
                 onAction={scanWifi}
               />
+              <ConnectHiddenAction onAction={handleConnectHidden} />
             </ActionPanel>
           }
         />
@@ -300,23 +324,14 @@ export default function ScanWifiNmcli() {
             }
             actions={
               <ActionPanel>
-                {network.inUse ? (
-                  <Action
-                    title="Disconnect"
-                    icon={Icon.XMarkCircle}
-                    onAction={handleDisconnect}
-                    shortcut={{ modifiers: ["cmd"], key: "d" }}
-                  />
-                ) : (
-                  <Action
-                    title="Connect"
-                    icon={Icon.Wifi}
-                    onAction={() =>
-                      handleConnect(network.ssid, network.security)
-                    }
-                    shortcut={{ modifiers: ["cmd"], key: "enter" }}
-                  />
-                )}
+                <ConnectDisconnectActions
+                  connected={network.inUse}
+                  onConnect={() =>
+                    handleConnect(network.ssid, network.security)
+                  }
+                  onDisconnect={handleDisconnect}
+                />
+                <ConnectHiddenAction onAction={handleConnectHidden} />
                 <Action.CopyToClipboard
                   title="Copy SSID"
                   content={network.ssid}

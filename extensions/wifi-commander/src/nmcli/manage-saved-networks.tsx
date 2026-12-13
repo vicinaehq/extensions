@@ -7,7 +7,7 @@ import {
   showToast,
   useNavigation,
 } from "@vicinae/api";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   executeNmcliCommand,
   executeNmcliCommandSilent,
@@ -20,6 +20,10 @@ import {
   type WifiDevice,
 } from "../utils/wifi-helpers-nmcli";
 import ChangePasswordForm from "../components/ChangePasswordFormNmcli";
+import ConnectDisconnectActions from "../components/ConnectDisconnectActions";
+import ConnectHiddenForm, {
+  ConnectHiddenAction,
+} from "../components/ConnectHiddenFormNmcli";
 import { getNetworkDisplay } from "../utils/network-display";
 
 interface SavedNetworksResult {
@@ -30,6 +34,8 @@ interface SavedNetworksResult {
 
 export default function ManageSavedNetworksNmcli() {
   const { push } = useNavigation();
+  const connectingNames = useRef(new Set<string>());
+  const disconnecting = useRef(false);
   const [savedNetworks, setSavedNetworks] = useState<SavedNetworksResult>({
     networks: [],
     isLoading: true,
@@ -99,25 +105,41 @@ export default function ManageSavedNetworksNmcli() {
   };
 
   const handleConnect = async (networkName: string) => {
-    await showToast({
-      title: "Connecting...",
-      message: `Connecting to ${networkName}`,
-    });
+    if (wifiDevice?.state === "connected" && wifiDevice.connection === networkName) return;
+    if (wifiDevice?.connection === networkName && wifiDevice.state === "connecting") return;
+    if (
+      savedNetworks.networks.some(
+        (network) =>
+          network.name === networkName &&
+          network.state.toLowerCase() === "activating",
+      )
+    ) return;
+    if (connectingNames.current.has(networkName)) return;
 
-    const result = await executeNmcliCommand("connection up", [networkName]);
+    connectingNames.current.add(networkName);
+    try {
+      await showToast({
+        title: "Connecting...",
+        message: `Connecting to ${networkName}`,
+      });
 
-    if (result.success) {
-      await showToast({
-        title: "Connected",
-        message: `Successfully connected to ${networkName}`,
-      });
-      loadSavedNetworks(); // Refresh the list
-      loadWifiDeviceData(); // Refresh device status
-    } else {
-      await showToast({
-        title: "Connection Failed",
-        message: result.error || `Could not connect to ${networkName}`,
-      });
+      const result = await executeNmcliCommand("connection up", [networkName]);
+
+      if (result.success) {
+        await showToast({
+          title: "Connected",
+          message: `Successfully connected to ${networkName}`,
+        });
+        loadSavedNetworks(); // Refresh the list
+        loadWifiDeviceData(); // Refresh device status
+      } else {
+        await showToast({
+          title: "Connection Failed",
+          message: result.error || `Could not connect to ${networkName}`,
+        });
+      }
+    } finally {
+      connectingNames.current.delete(networkName);
     }
   };
 
@@ -129,28 +151,34 @@ export default function ManageSavedNetworksNmcli() {
       });
       return;
     }
+    if (disconnecting.current) return;
 
-    await showToast({
-      title: "Disconnecting...",
-      message: "Disconnecting from current network",
-    });
-
-    const result = await executeNmcliCommand("device disconnect", [
-      wifiDevice.name,
-    ]);
-
-    if (result.success) {
+    disconnecting.current = true;
+    try {
       await showToast({
-        title: "Disconnected",
-        message: "Successfully disconnected from current network",
+        title: "Disconnecting...",
+        message: "Disconnecting from current network",
       });
-      loadWifiDeviceData(); // Refresh device status
-      loadSavedNetworks(); // Refresh the list
-    } else {
-      await showToast({
-        title: "Disconnect Failed",
-        message: result.error || "Could not disconnect from current network",
-      });
+
+      const result = await executeNmcliCommand("device disconnect", [
+        wifiDevice.name,
+      ]);
+
+      if (result.success) {
+        await showToast({
+          title: "Disconnected",
+          message: "Successfully disconnected from current network",
+        });
+        loadWifiDeviceData(); // Refresh device status
+        loadSavedNetworks(); // Refresh the list
+      } else {
+        await showToast({
+          title: "Disconnect Failed",
+          message: result.error || "Could not disconnect from current network",
+        });
+      }
+    } finally {
+      disconnecting.current = false;
     }
   };
 
@@ -174,6 +202,17 @@ export default function ManageSavedNetworksNmcli() {
         message: result.error || `Could not remove ${networkName}`,
       });
     }
+  };
+
+  const handleConnectHidden = () => {
+    push(
+      <ConnectHiddenForm
+        onDone={async () => {
+          await loadSavedNetworks();
+          await loadWifiDeviceData();
+        }}
+      />,
+    );
   };
 
   const isNetworkConnected = (network: SavedNetwork) =>
@@ -222,6 +261,11 @@ export default function ManageSavedNetworksNmcli() {
           title="No Saved Networks"
           description="No saved Wi-Fi networks found. Connect to a network first to save it."
           icon={Icon.Wifi}
+          actions={
+            <ActionPanel>
+              <ConnectHiddenAction onAction={handleConnectHidden} />
+            </ActionPanel>
+          }
         />
       </List>
     );
@@ -267,20 +311,12 @@ export default function ManageSavedNetworksNmcli() {
             }
             actions={
               <ActionPanel>
-                {isNetworkConnected(network) && (
-                  <Action
-                    title="Disconnect"
-                    icon={Icon.XMarkCircle}
-                    onAction={handleDisconnect}
-                    shortcut={{ modifiers: ["cmd"], key: "d" }}
-                  />
-                )}
-                <Action
-                  title="Connect"
-                  icon={Icon.Wifi}
-                  onAction={() => handleConnect(network.name)}
-                  shortcut={{ modifiers: ["cmd"], key: "enter" }}
+                <ConnectDisconnectActions
+                  connected={isNetworkConnected(network)}
+                  onConnect={() => handleConnect(network.name)}
+                  onDisconnect={handleDisconnect}
                 />
+                <ConnectHiddenAction onAction={handleConnectHidden} />
                 <Action
                   title="Change Password"
                   icon={Icon.Key}
