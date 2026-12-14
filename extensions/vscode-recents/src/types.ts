@@ -39,9 +39,12 @@ export interface VSCodeRecentData {
 
 export enum VSCodeFlavour {
     Code = "Code",
+    CodeOSS = "Code - OSS",
     Cursor = "Cursor",
     VSCodium = "VSCodium",
     CodeInsiders = "Code - Insiders",
+    Antigravity = "Antigravity",
+    Windsurf = "Windsurf",
 }
 
 export enum WindowPreference {

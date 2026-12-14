@@ -2,12 +2,15 @@ import { Icon, List } from "@vicinae/api";
 import { useEffect, useMemo, useState } from "react";
 import { Database } from "sql.js";
 
+import { getFavicons } from "./favicons";
 import {
   createCommonActions,
   getFirefoxProfiles,
+  getStoredFirefoxProfile,
   initDatabase,
   Profile,
   showErrorToast,
+  setStoredFirefoxProfile,
 } from "./utils";
 
 const folderNames = {
@@ -34,7 +37,7 @@ function getFirefoxFolders(db: Database) {
 function getFirefoxBookmarks(db: Database) {
   const bookmarks = [];
   const statement = db.prepare(
-    `SELECT substr(moz_places.url, 1, CASE WHEN instr(moz_places.url, '?') > 0 AND instr(moz_places.url, '#') > 0 THEN min(instr(moz_places.url, '?'), instr(moz_places.url, '#')) - 1 WHEN instr(moz_places.url, '?') > 0 THEN instr(moz_places.url, '?') - 1 WHEN instr(moz_places.url, '#') > 0 THEN instr(moz_places.url, '#') - 1 ELSE length(moz_places.url) END) AS normalizedUrl, moz_places.url AS urlString, moz_bookmarks.title AS title, MAX(moz_bookmarks.dateAdded) AS dateAdded, GROUP_CONCAT(moz_bookmarks.parent) AS parentIds FROM moz_bookmarks LEFT JOIN moz_places ON moz_bookmarks.fk = moz_places.id WHERE moz_bookmarks.type = 1 AND moz_bookmarks.title IS NOT NULL AND moz_places.url IS NOT NULL GROUP BY normalizedUrl;`,
+    `SELECT substr(moz_places.url, 1, CASE WHEN instr(moz_places.url, '?') > 0 AND instr(moz_places.url, '#') > 0 THEN min(instr(moz_places.url, '?'), instr(moz_places.url, '#')) - 1 WHEN instr(moz_places.url, '?') > 0 THEN instr(moz_places.url, '?') - 1 WHEN instr(moz_places.url, '#') > 0 THEN instr(moz_places.url, '#') - 1 ELSE length(moz_places.url) END) AS normalizedUrl, moz_places.url AS urlString, moz_bookmarks.title AS title, MAX(moz_bookmarks.dateAdded) AS dateAdded, MAX(COALESCE(moz_places.frecency, 0)) AS frecency, GROUP_CONCAT(moz_bookmarks.parent) AS parentIds FROM moz_bookmarks LEFT JOIN moz_places ON moz_bookmarks.fk = moz_places.id WHERE moz_bookmarks.type = 1 AND moz_bookmarks.title IS NOT NULL AND moz_places.url IS NOT NULL GROUP BY normalizedUrl;`,
   );
   while (statement.step()) {
     const row = statement.getAsObject();
@@ -51,22 +54,36 @@ type Bookmark = {
   folder: string;
   domain: string;
   dateAdded: number;
+  frecency: number;
 };
 type Folder = { id: string; icon: string; title: string };
 
+const ALL_FOLDERS_VALUE = "folder:";
+const PROFILE_VALUE_PREFIX = "profile:";
+const FOLDER_VALUE_PREFIX = "folder:";
+
 export default function Command() {
-  const [, setProfiles] = useState<Profile[]>([]);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
   const [currentProfile, setCurrentProfile] = useState("");
+  const [selectedDropdownValue, setSelectedDropdownValue] = useState("");
   const [folders, setFolders] = useState<Folder[]>([]);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedFolderId, setSelectedFolderId] = useState("");
+  const [favicons, setFavicons] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
     (async () => {
       setIsLoading(true);
       try {
         const { profiles, defaultProfile } = await getFirefoxProfiles();
+        const storedProfile = await getStoredFirefoxProfile();
+        const selectedProfile =
+          profiles.find((profile) => profile.path === storedProfile)?.path ??
+          defaultProfile;
+        const dropdownValue = selectedProfile
+          ? `${PROFILE_VALUE_PREFIX}${selectedProfile}`
+          : ALL_FOLDERS_VALUE;
         if (profiles.length === 0) {
           await showErrorToast(
             "No Firefox profiles found",
@@ -74,15 +91,36 @@ export default function Command() {
           );
         }
         setProfiles(profiles);
-        setCurrentProfile(defaultProfile);
+        setCurrentProfile(selectedProfile);
+        setSelectedDropdownValue(dropdownValue);
+        void setStoredFirefoxProfile(selectedProfile);
       } catch (error) {
         await showErrorToast("Error loading profiles", String(error));
         setProfiles([]);
         setCurrentProfile("");
+        setSelectedDropdownValue(ALL_FOLDERS_VALUE);
       }
       setIsLoading(false);
     })();
   }, []);
+
+  const handleDropdownChange = (value: string) => {
+    setSelectedDropdownValue(value);
+
+    if (value.startsWith(PROFILE_VALUE_PREFIX)) {
+      const nextProfile = value.slice(PROFILE_VALUE_PREFIX.length);
+      if (nextProfile !== currentProfile) {
+        setCurrentProfile(nextProfile);
+        setSelectedFolderId("");
+        void setStoredFirefoxProfile(nextProfile);
+      }
+      return;
+    }
+
+    if (value.startsWith(FOLDER_VALUE_PREFIX)) {
+      setSelectedFolderId(value.slice(FOLDER_VALUE_PREFIX.length));
+    }
+  };
 
   useEffect(() => {
     if (!currentProfile) return;
@@ -166,11 +204,24 @@ export default function Command() {
             folder: folderNames,
             domain,
             dateAdded: typeof bookmark.dateAdded === "number" ? bookmark.dateAdded : 0,
+            frecency: typeof bookmark.frecency === "number" ? bookmark.frecency : 0,
           };
         });
-        // Sort by dateAdded descending (most recent first)
-        bookmarks.sort((a, b) => b.dateAdded - a.dateAdded);
+        // Firefox's own recency/frequency score, dateAdded to break ties
+        bookmarks.sort((a, b) => b.frecency - a.frecency || b.dateAdded - a.dateAdded);
         setBookmarks(bookmarks);
+
+        try {
+          setFavicons(
+            await getFavicons(
+              currentProfile,
+              bookmarks.map((bookmark) => bookmark.domain),
+            ),
+          );
+        } catch (error) {
+          console.log("[DEBUG] Failed to load favicons:", String(error));
+          setFavicons(new Map());
+        }
       } catch (error) {
         await showErrorToast("Error loading bookmarks", String(error));
         setFolders([]);
@@ -194,23 +245,39 @@ export default function Command() {
       isLoading={isLoading}
       searchBarPlaceholder="Search Firefox bookmarks"
       searchBarAccessory={
-        <List.Dropdown tooltip="Folder" onChange={setSelectedFolderId}>
-          <List.Dropdown.Item icon={Icon.Globe} title="All" value="" />
-          {folders.map((folder) => (
-            <List.Dropdown.Item
-              key={folder.id}
-              icon={folder.icon}
-              title={folder.title}
-              value={folder.id}
-            />
-          ))}
+        <List.Dropdown
+          tooltip="Filters"
+          value={selectedDropdownValue}
+          onChange={handleDropdownChange}
+        >
+          <List.Dropdown.Section title="Profile">
+            {profiles.map((profile) => (
+              <List.Dropdown.Item
+                key={profile.path}
+                icon={Icon.Person}
+                title={profile.name || profile.path}
+                value={`${PROFILE_VALUE_PREFIX}${profile.path}`}
+              />
+            ))}
+          </List.Dropdown.Section>
+          <List.Dropdown.Section title="Folder">
+            <List.Dropdown.Item icon={Icon.Globe} title="All" value={ALL_FOLDERS_VALUE} />
+            {folders.map((folder) => (
+              <List.Dropdown.Item
+                key={folder.id}
+                icon={folder.icon}
+                title={folder.title}
+                value={`${FOLDER_VALUE_PREFIX}${folder.id}`}
+              />
+            ))}
+          </List.Dropdown.Section>
         </List.Dropdown>
       }
     >
       {folderBookmarks.map((item) => (
         <List.Item
           key={item.id}
-          icon={Icon.Bookmark}
+          icon={favicons.get(item.domain) ?? Icon.Bookmark}
           title={item.title}
           subtitle={item.url}
           accessories={

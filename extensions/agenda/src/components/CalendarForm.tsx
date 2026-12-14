@@ -10,6 +10,7 @@ import {
 } from "@vicinae/api";
 import { Calendar } from "../lib/types";
 import { getCalendars, setCalendars, getCalendarName } from "../lib/calendar";
+import { toastLoadError } from "../lib/toastLoadError";
 import { FormValues, colorOptions } from "../lib/forms";
 import { validateCalendarForm } from "../lib/validation";
 
@@ -32,7 +33,14 @@ export default function CalendarForm({
       return;
     }
 
-    const existingCalendars = getCalendars();
+    const existing = getCalendars();
+    if (!existing.ok) {
+      // Don't submit against an empty list — that would overwrite the
+      // (potentially recoverable) on-disk configuration.
+      toastLoadError(existing.error);
+      return;
+    }
+    const existingCalendars = existing.calendars;
 
     const calendarData = {
       url: url!,
@@ -85,7 +93,7 @@ export default function CalendarForm({
       />
       <Form.TextField
         id="url"
-        title="iCal URL"
+        title="iCal URL or Path"
         defaultValue={isEditing ? calendar.url : undefined}
       />
       <Form.Dropdown
@@ -103,7 +111,7 @@ export default function CalendarForm({
         ))}
       </Form.Dropdown>
       {!isEditing && (
-        <Form.Description text="Enter the iCal URL from your calendar service. For Google Calendar, go to Settings → [Calendar Name] → Integrate calendar → Public address in iCal format." />
+        <Form.Description text="Enter an iCal URL or a local directory path containing .ics files (e.g. from vdirsyncer). Supports HTTP(S) URLs, absolute paths, ~/... paths, and file:// URIs. For Google Calendar, go to Settings → [Calendar Name] → Integrate calendar → Public address in iCal format." />
       )}
     </Form>
   );

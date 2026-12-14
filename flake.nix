@@ -6,6 +6,11 @@
 
     systems.url = "github:nix-systems/default";
 
+    flake-compat = {
+      url = "github:NixOS/flake-compat";
+      flake = false;
+    };
+
     vicinae = {
       url = "github:vicinaehq/vicinae";
       inputs = {
@@ -26,6 +31,7 @@
       nixpkgs,
       systems,
       vicinae,
+      ...
     }:
     let
       inherit (nixpkgs) lib;
@@ -46,19 +52,22 @@
           (lib.filterAttrs (_name: type: type == "directory"))
           (lib.mapAttrs (
             name: _type:
-            vicinae.packages.${system}.mkVicinaeExtension {
+            vicinae.lib.${system}.mkVicinaeExtension {
               pname = "vicinae-extension-${name}";
               version = "0";
               src = ./extensions/${name};
+              npmFlags = [ "--legacy-peer-deps" ];
               postPatch = ''
                 substituteInPlace tsconfig.json --replace "../../" "${./.}/"
               '';
             }
           ))
           (lib.flip builtins.removeAttrs [
-            # TODO: fails to build due to node-gyp
+            # TODO: fails to build due to node-gyp (dbus-next -> usocket native module)
+            "bluetooth"
             "dbus"
             "systemd"
+            "fff-search"
           ])
         ]
       );

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "hypr",
+  "description": "Inspect Hyprland monitors, workspaces, windows, layers, and keybinds, and switch workspace layouts.",
+  "categories": [
+    "System"
+  ],
+  "license": "MIT",
+  "platforms": [
+    "Linux"
+  ],
+  "author": "nino-mau",
+  "contributors": [],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "format": "biome format --write src",
+    "lint": "vici lint"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.26.3"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.9",
+    "@types/node": "^26.2.0",
+    "typescript": "^5.9.3"
+  },
+  "icon": "extension_icon.png",
+  "commands": [
+    {
+      "name": "monitors",
+      "title": "Monitors",
+      "subtitle": "Show Hyprland monitors",
+      "description": "Display active and inactive Hyprland monitors.",
+      "mode": "view"
+    },
+    {
+      "name": "workspace",
+      "title": "Workspaces",
+      "subtitle": "Show Hyprland workspaces",
+      "description": "Display Hyprland workspaces.",
+      "mode": "view"
+    },
+    {
+      "name": "layers",
+      "title": "Layers",
+      "subtitle": "Show Hyprland layer surfaces",
+      "description": "Display Hyprland layer-shell surfaces.",
+      "mode": "view"
+    },
+    {
+      "name": "switch-layout",
+      "title": "Switch Layout",
+      "subtitle": "Switch layout for active workspace",
+      "description": "Switch the tiling layout for the active Hyprland workspace.",
+      "mode": "view"
+    },
+    {
+      "name": "windows",
+      "title": "Windows",
+      "subtitle": "Show Hyprland windows",
+      "description": "Display Hyprland windows.",
+      "mode": "view"
+    },
+    {
+      "name": "keybinds",
+      "title": "Keybinds",
+      "subtitle": "Show Hyprland keybinds",
+      "description": "Display Hyprland keybinds.",
+      "mode": "view"
+    }
+  ],
+  "pastContributors": [],
+  "preferences": [],
+  "title": "Hypr"
+}
