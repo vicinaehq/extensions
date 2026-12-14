@@ -1,4 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { basename, dirname } from "node:path";
+
 import {
   Action,
   ActionPanel,
@@ -9,6 +13,7 @@ import {
   Toast,
   showToast,
   closeMainWindow,
+  environment,
 } from "@vicinae/api";
 import {
   RbwError,
@@ -21,7 +26,14 @@ import {
   listFields,
   isUnlocked,
   syncVault,
+  runRbw,
 } from "./rbw";
+
+const execFileAsync = promisify(execFile);
+const vicinaeCliPath =
+  process.platform === "darwin"
+    ? "/Applications/Vicinae.app/Contents/MacOS/vicinae-cli"
+    : "vicinae";
 
 type EntryState = { entries: VaultEntry[]; loaded: boolean };
 
@@ -85,23 +97,25 @@ export default function Command() {
       if (!unlocked) {
         setLocked(true);
         setState({ entries: [], loaded: true });
-        return;
+        return false;
       }
 
       const entries = await listEntries();
       entries.sort((a, b) => a.name.localeCompare(b.name));
       setState({ entries, loaded: true });
+      return true;
     } catch (error) {
       if (error instanceof RbwNotInstalledError) {
         setNotInstalled(true);
         setState({ entries: [], loaded: true });
-        return;
+        return false;
       }
       setState({ entries: [], loaded: true });
       showToast(
         Toast.Style.Failure,
         error instanceof RbwError ? error.message : "Failed to load entries",
       );
+      return false;
     }
   }, []);
 
@@ -113,7 +127,8 @@ export default function Command() {
     async (text: string) => {
       setSearchText(text);
       if (!text.trim()) {
-        return loadEntries();
+        await loadEntries();
+        return;
       }
       try {
         const results = await searchEntries(text);
@@ -139,7 +154,7 @@ export default function Command() {
         <List.EmptyView
           icon={Icon.Warning}
           title="rbw is not installed"
-          description="Install rbw to use this extension. See https://github.com/doy/rbw"
+          description="Install rbw to use this extension. See https://github.com/doy/rbw. Also, try configuring the rbwPath setting in Vicinae settings."
         />
       </List>
     );
@@ -158,19 +173,66 @@ export default function Command() {
                 title="Unlock Vault"
                 icon={Icon.LockUnlocked}
                 onAction={async () => {
-                  closeMainWindow();
                   try {
-                    const { execFile } = await import("node:child_process");
-                    const { promisify } = await import("node:util");
-                    await promisify(execFile)("rbw", ["unlock"]);
-                    setLocked(false);
-                    await loadEntries();
+                    await runRbw(["unlock"], { timeout: 120_000 });
                   } catch (error) {
                     showToast(
                       Toast.Style.Failure,
                       error instanceof RbwError
                         ? error.message
                         : "Failed to unlock vault",
+                    );
+                    return;
+                  }
+
+                  setLocked(false);
+                  if (!(await loadEntries())) return;
+
+                  const extensionId = basename(dirname(environment.assetsPath));
+                  const commandId = `@${environment.ownerOrAuthorName}/${extensionId}:${environment.commandName}`;
+                  try {
+                    await execFileAsync(vicinaeCliPath, ["version"]);
+                  } catch (error) {
+                    console.error("Vicinae CLI is unavailable", error);
+                    await showToast(
+                      Toast.Style.Failure,
+                      "Vault unlocked, but Vicinae CLI is unavailable",
+                    );
+                    return;
+                  }
+
+                  try {
+                    try {
+                      await execFileAsync(vicinaeCliPath, [
+                        "deeplink",
+                        "vicinae://close?popToRootType=suspended",
+                      ]);
+                    } catch (error) {
+                      const stderr =
+                        typeof error === "object" && error !== null && "stderr" in error
+                          ? error.stderr
+                          : undefined;
+                      if (
+                        typeof stderr !== "string" ||
+                        stderr.trim() !== "Failed to execute deeplink: Already closed"
+                      ) {
+                        throw error;
+                      }
+                    }
+                    await execFileAsync(vicinaeCliPath, ["cmd", "launch", commandId]);
+                  } catch (error) {
+                    console.error(
+                      "Failed to reopen Bitwarden Vault with vicinae-cli",
+                      error,
+                    );
+                    try {
+                      await execFileAsync(vicinaeCliPath, ["open"]);
+                    } catch (restoreError) {
+                      console.error("Failed to restore Vicinae window", restoreError);
+                    }
+                    await showToast(
+                      Toast.Style.Failure,
+                      "Vault unlocked, but failed to reopen Bitwarden Vault",
                     );
                   }
                 }}
@@ -220,6 +282,7 @@ export default function Command() {
                   <CopyPasswordAction entry={entry} />
                   <CopyUsernameAction entry={entry} />
                   <CopyTotpAction entry={entry} />
+                  <CopyLinkAction entry={entry} />
                 </ActionPanel.Section>
                 <ActionPanel.Section title="Paste to Frontmost App">
                   <PastePasswordAction entry={entry} />
@@ -254,7 +317,7 @@ export default function Command() {
   );
 }
 
-function SyncAction({ loadEntries }: { loadEntries: () => Promise<void> }) {
+function SyncAction({ loadEntries }: { loadEntries: () => Promise<boolean> }) {
   return (
     <Action
       title="Sync Vault"
@@ -277,12 +340,12 @@ function SyncAction({ loadEntries }: { loadEntries: () => Promise<void> }) {
   );
 }
 
-function RefreshAction({ loadEntries }: { loadEntries: () => Promise<void> }) {
+function RefreshAction({ loadEntries }: { loadEntries: () => Promise<boolean> }) {
   return (
     <Action
       title="Refresh"
       icon={Icon.RotateClockwise}
-      onAction={loadEntries}
+      onAction={async () => { await loadEntries(); }}
     />
   );
 }
@@ -360,6 +423,39 @@ function CopyTotpAction({ entry }: { entry: VaultEntry }) {
         }
       }}
     />
+  );
+}
+
+function CopyLinkAction({ entry }: { entry: VaultEntry }) {
+  const uris = entry.uris ?? [];
+  if (uris.length === 0) return null;
+
+  if (uris.length === 1) {
+    return (
+      <Action
+        title="Copy Link"
+        icon={Icon.Link}
+        onAction={async () => {
+          await Clipboard.copy(uris[0], { concealed: true });
+          showToast(Toast.Style.Success, "Copied link");
+        }}
+      />
+    );
+  }
+
+  return (
+    <ActionPanel.Submenu title="Copy Link" icon={Icon.Link}>
+      {uris.map((uri, index) => (
+        <Action
+          key={index}
+          title={uri}
+          onAction={async () => {
+            await Clipboard.copy(uri, { concealed: true });
+            showToast(Toast.Style.Success, "Copied link");
+          }}
+        />
+      ))}
+    </ActionPanel.Submenu>
   );
 }
 
@@ -479,6 +575,11 @@ function EntryDetailView({ entry }: { entry: VaultEntry }) {
   const markdown = [
     `# ${detail.name}`,
     detail.user ? `**Username:** ${detail.user}` : null,
+    entry.uris && entry.uris.length > 0
+      ? `## Link${entry.uris.length > 1 ? "s" : ""}\n\n${entry.uris
+          .map((uri) => `- [${uri}](<${uri}>)`)
+          .join("\n")}`
+      : null,
     "",
     "## Password",
     `\`\`\`\n${detail.password}\n\`\`\``,

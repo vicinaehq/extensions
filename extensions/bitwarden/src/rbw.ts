@@ -1,5 +1,11 @@
+import { getPreferenceValues } from "@vicinae/api";
 import { execFile } from "node:child_process";
+import { delimiter, dirname, isAbsolute } from "node:path";
 import { promisify } from "node:util";
+
+interface Preferences {
+  rbwPath: string;
+}
 
 const execFileAsync = promisify(execFile);
 
@@ -25,18 +31,26 @@ export class RbwError extends Error {
 export class RbwNotInstalledError extends Error {
   constructor() {
     super(
-      "rbw is not installed. Install it with `pacman -S rbw` (Arch), `brew install rbw` (macOS), or from https://github.com/doy/rbw",
+      "rbw is not installed. Install it with `pacman -S rbw` (Arch), `brew install rbw` (macOS), or from https://github.com/doy/rbw. Also, try configuring the rbwPath setting in Vicinae settings.",
     );
     this.name = "RbwNotInstalledError";
   }
 }
 
-async function runRbw(
+export async function runRbw(
   args: string[],
   options?: { timeout?: number },
 ): Promise<string> {
+  const { rbwPath } = getPreferenceValues<Preferences>();
+  const binary = rbwPath.trim() ?? "rbw";
+  const env = { ...process.env };
+  if (isAbsolute(binary)) {
+    // rbw starts rbw-agent by name; GUI apps may not have this directory in PATH.
+    env.PATH = [dirname(binary), env.PATH].filter(Boolean).join(delimiter);
+  }
   try {
-    const { stdout } = await execFileAsync("rbw", args, {
+    const { stdout } = await execFileAsync(binary, args, {
+      env,
       maxBuffer: 4 * 1024 * 1024,
       encoding: "utf-8",
       timeout: options?.timeout ?? 15_000,
