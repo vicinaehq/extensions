@@ -1,0 +1,73 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "degoog",
+  "title": "Degoog",
+  "version": "2026.4.0",
+  "description": "Search the web from Vicinae using your Degoog instance.",
+  "categories": [
+    "Web"
+  ],
+  "license": "MIT",
+  "author": "7system7",
+  "icon": "degoog-upstream.png",
+  "dependencies": {
+    "@vicinae/api": "^0.31.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-test-renderer": "^19.3.1",
+    "react-test-renderer": "^19.3.1",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.2"
+  },
+  "commands": [
+    {
+      "name": "search",
+      "title": "Search degoog",
+      "description": "Search your degoog instance and open results in your browser.",
+      "mode": "view",
+      "arguments": [
+        {
+          "name": "query",
+          "type": "text",
+          "placeholder": "Search query",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "preferences": [
+    {
+      "name": "instanceUrl",
+      "title": "Instance URL",
+      "description": "Full URL of your degoog instance, including http:// or https:// (and any base path).",
+      "type": "textfield",
+      "required": true,
+      "placeholder": "http://localhost:4444"
+    },
+    {
+      "name": "apiKey",
+      "title": "API Key",
+      "description": "Optional server API key, required only when your instance protects search with API-key authentication.",
+      "type": "password",
+      "required": false
+    },
+    {
+      "name": "showDetails",
+      "title": "Detailed Results",
+      "description": "Show the selected result's title, description, and URL beside the results list.",
+      "type": "checkbox",
+      "label": "Show result details by default",
+      "default": false,
+      "required": false
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test src/search-api.test.ts src/search.test.tsx"
+  }
+}
