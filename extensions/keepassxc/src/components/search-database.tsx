@@ -112,8 +112,7 @@ export default function SearchDatabase({ setIsUnlocked }: SearchDatabaseParams):
   const entryFavicon = useCallback((icon: string): Image.ImageLike | undefined => {
     if (userInterfaceFavicon) {
       if (isValidUrl(icon)) {
-        // @ts-expect-error eslint-disable-next-line @typescript-eslint/ban-ts-comment
-        return getFavicon(icon, { fallback: Icon.QuestionMarkCircle });
+        return getFavicon(icon, { fallback: Icon.QuestionMarkCircle }) as Image.ImageLike;
       }
 
       return { source: Icon.QuestionMarkCircle, tintColor: Color.SecondaryText };
