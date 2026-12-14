@@ -5,6 +5,34 @@ import type { ExecResult } from "./execute-command";
 
 const execFileAsync = promisify(execFile);
 
+function redactSecrets(message: string, args: string[]): string {
+  let result = message;
+
+  for (let i = 0; i < args.length - 1; i++) {
+    if (args[i] === "password" || args[i] === "wifi-sec.psk") {
+      const secret = args[i + 1];
+      if (secret) result = result.split(secret).join("[redacted]");
+    }
+  }
+
+  return result;
+}
+
+function safeErrorMessage(error: unknown, args: string[]): string {
+  const rawStderr =
+    error && typeof error === "object" && "stderr" in error
+      ? (error as { stderr?: unknown }).stderr
+      : undefined;
+  const stderr =
+    typeof rawStderr === "string"
+      ? rawStderr
+      : rawStderr instanceof Buffer
+        ? rawStderr.toString()
+        : "";
+
+  return redactSecrets(stderr.trim() || "nmcli command failed", args);
+}
+
 function subcommandParts(subcommand: string | string[]): string[] {
   if (Array.isArray(subcommand)) return subcommand;
   const trimmed = subcommand.trim();
@@ -24,7 +52,7 @@ async function executeFile(args: string[]): Promise<ExecResult> {
       stderr: stderr.trim(),
     };
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : "Unknown command error";
+    const errorMessage = safeErrorMessage(error, args);
 
     return {
       success: false,
@@ -42,8 +70,10 @@ export async function executeNmcliCommand(
   subcommand: string | string[],
   args: string[] = []
 ): Promise<ExecResult> {
+  const argv = [...subcommandParts(subcommand), ...args];
+
   try {
-    const result = await executeFile([...subcommandParts(subcommand), ...args]);
+    const result = await executeFile(argv);
 
     if (!result.success) {
       await showToast({
@@ -54,7 +84,7 @@ export async function executeNmcliCommand(
 
     return result;
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    const errorMessage = safeErrorMessage(error, argv);
 
     await showToast({
       title: "Network Command Error",
