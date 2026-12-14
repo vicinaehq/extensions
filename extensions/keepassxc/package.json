@@ -14,12 +14,15 @@
   "categories": [
     "Security"
   ],
-  "platforms": ["Linux", "Windows"],
+  "platforms": [
+    "Linux",
+    "Windows"
+  ],
   "license": "MIT",
   "dependencies": {
     "@raycast/utils": "^1.19.1",
     "@types/crypto-js": "^4.2.2",
-    "@vicinae/api": "^0.19.3",
+    "@vicinae/api": "^0.31.0",
     "crypto-js": "^4.2.0",
     "csv-parse": "^5.6.0",
     "otpauth": "^9.4.1",
@@ -31,7 +34,6 @@
     "@stylistic/eslint-plugin": "^5.7.1",
     "@types/node": "^22.18.9",
     "@types/react": "^19.2.2",
-    "@vicinae/api": "^0.19.3",
     "eslint": "^9.37.0",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.0.1",
