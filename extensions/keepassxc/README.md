@@ -74,7 +74,3 @@ After this, you **HAVE TO** create a [`.desktop` entry](https://wiki.archlinux.o
 
 1. Your credentials required to access your KeePass database, which include a password and an optional key file, are securely stored in [Vicinae's local encrypted database](https://developers.raycast.com/information/security#data-storage). This storage prevents other extensions from accessing the storage of that extension.
 2. The KeePassXC has a feature to delete the related clipboard data after a while - **This is not working when you use this extension!**
-
-## Future
-
-The KeePassXC that is installed from flatpak, snap or AppImage is currently not supported. But after a while maybe will be developed in the extension.

@@ -192,7 +192,7 @@ class KeePassLoader {
         }
       }
     } else {
-      new Error(`KeePassXC not found: ${process.platform}`);
+      throw new Error(`Unsupported platform: ${process.platform}`);
     }
   };
 
