@@ -69,5 +69,8 @@
 	},
 	"devDependencies": {
 		"typescript": "^5.9.2"
+	},
+	"overrides": {
+		"usocket": "^1.0.0"
 	}
 }

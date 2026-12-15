@@ -46,5 +46,8 @@
 	"devDependencies": {
 		"@biomejs/biome": "2.3.2",
 		"typescript": "^5.9.2"
+	},
+	"overrides": {
+		"usocket": "^1.0.0"
 	}
 }
