@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "system-theme-toggle",
+  "title": "System Theme Toggle",
+  "description": "Toggles between dark and light mode of your operating system (macOS, Windows, GNOME Linux)",
+  "categories": [
+    "Productivity",
+    "System"
+  ],
+  "license": "MIT",
+  "author": "marcoistasy",
+  "contributors": [],
+  "pastContributors": [],
+  "icon": "icon.png",
+  "version": "1.0.0",
+  "commands": [
+    {
+      "name": "toggle-theme",
+      "title": "Toggle Theme",
+      "subtitle": "Switch between dark and light mode",
+      "description": "Toggles the operating system appearance between dark and light mode (macOS, Windows, GNOME Linux)",
+      "mode": "no-view"
+    }
+  ],
+  "preferences": [],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint"
+  },
+  "dependencies": {
+    "@types/node": "^26.6.12",
+    "@vicinae/api": "^0.29.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.2"
+  }
+}
