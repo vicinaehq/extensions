@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
   "name": "system-theme-toggle",
   "title": "System Theme Toggle",
-  "description": "Toggles between dark and light mode of your operating system (macOS, Windows, Linux)",
+  "description": "Toggles between dark and light mode of your operating system (macOS, Windows, GNOME Linux)",
   "categories": [
     "Productivity",
     "System"
@@ -18,7 +18,7 @@
       "name": "toggle-theme",
       "title": "Toggle Theme",
       "subtitle": "Switch between dark and light mode",
-      "description": "Toggles the operating system appearance between dark and light mode (macOS, Windows, Linux)",
+      "description": "Toggles the operating system appearance between dark and light mode (macOS, Windows, GNOME Linux)",
       "mode": "no-view"
     }
   ],
