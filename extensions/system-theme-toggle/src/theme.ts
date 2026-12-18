@@ -96,7 +96,8 @@ function readWindowsTheme(): boolean {
 }
 
 function setWindows(dark: boolean): void {
-  const value = dark ? 1 : 0;
+  // AppsUseLightTheme/SystemUsesLightTheme: 1 = light theme, 0 = dark theme.
+  const value = dark ? 0 : 1;
   runOrThrow(
     "reg",
     ["add", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "AppsUseLightTheme", "/t", "REG_DWORD", "/d", String(value), "/f"],
