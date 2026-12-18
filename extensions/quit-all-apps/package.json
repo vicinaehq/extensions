@@ -1,0 +1,79 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "quit-all-apps",
+  "title": "Quit All Apps",
+  "description": "Gracefully close every open user application in parallel, on macOS, Windows and Linux",
+  "categories": ["Productivity", "System"],
+  "license": "MIT",
+  "author": "marcoistasy",
+  "contributors": [],
+  "pastContributors": [],
+  "icon": "extension_icon.png",
+  "version": "1.0.0",
+  "commands": [
+    {
+      "name": "quit-all-apps",
+      "title": "Quit All Apps",
+      "subtitle": "Close every open application",
+      "description": "Close all open user applications at once, keeping system processes and Vicinae running",
+      "mode": "no-view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "excluded-apps",
+      "title": "Keep Open",
+      "description": "Comma-separated app names to never quit (e.g. Slack, Spotify). Case-insensitive; matches app names, window classes and bundle IDs.",
+      "type": "textfield",
+      "required": false,
+      "default": "",
+      "placeholder": "Slack, Spotify"
+    },
+    {
+      "name": "grace-period",
+      "title": "Grace Period",
+      "description": "How long to wait for apps to close on their own before reporting (or force quitting) the ones still running",
+      "type": "dropdown",
+      "required": false,
+      "default": "5000",
+      "data": [
+        { "title": "2 seconds", "value": "2000" },
+        { "title": "5 seconds", "value": "5000" },
+        { "title": "10 seconds", "value": "10000" },
+        { "title": "30 seconds", "value": "30000" }
+      ]
+    },
+    {
+      "name": "force-quit",
+      "title": "Force Quit Stragglers",
+      "label": "Force quit apps that don't close in time",
+      "description": "After the grace period, forcibly kill apps that are still running. Unsaved work in those apps will be lost.",
+      "type": "checkbox",
+      "required": false,
+      "default": false
+    },
+    {
+      "name": "confirm-before-quit",
+      "title": "Confirm Before Quitting",
+      "label": "Ask for confirmation before closing anything",
+      "description": "Ask for confirmation before closing anything",
+      "type": "checkbox",
+      "required": false,
+      "default": false
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.31.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.2"
+  }
+}
