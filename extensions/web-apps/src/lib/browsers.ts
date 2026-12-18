@@ -97,7 +97,7 @@ const findFirstExecutable = async (files: string[]) => {
 	return undefined;
 };
 
-const findOnPath = async (names: string[]) => {
+export const findOnPath = async (names: string[]) => {
 	const dirs = (process.env.PATH || "/usr/local/bin:/usr/bin:/bin")
 		.split(":")
 		.filter(Boolean);

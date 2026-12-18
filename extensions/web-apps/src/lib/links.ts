@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
 import { promisify } from "node:util";
+import { findOnPath } from "./browsers";
 import {
 	atomicWrite,
 	listWebApps,
@@ -79,7 +80,11 @@ const fallbackCommand = async (id: string) => {
 	if (!exec) throw new Error(`${id} has no Exec line`);
 	let placed = false;
 	const words: string[] = [];
-	for (const arg of splitExec(exec)) {
+	const args = splitExec(exec);
+	// A Nix store path disappears after an update; the one on PATH is stable.
+	if (args[0]?.startsWith("/nix/store/"))
+		args[0] = (await findOnPath([path.basename(args[0])])) ?? args[0];
+	for (const arg of args) {
 		if (/^%[uUfF]$/.test(arg)) {
 			if (!placed) words.push('"$@"');
 			placed = true;
@@ -198,7 +203,9 @@ export const turnOnLinkHandling = async () => {
 	if (!fallback)
 		throw new Error("No default browser is set to send other links to");
 	await writeRouter(await listWebApps([]), fallback);
-	await xdgMime("default", ROUTER_ID, ...SCHEMES);
+	// mimeapps.list can be read-only (Home Manager) and already list the router.
+	if (!(await isLinkHandlingOn()))
+		await xdgMime("default", ROUTER_ID, ...SCHEMES);
 	return fallback;
 };
 
@@ -206,10 +213,15 @@ export const turnOnLinkHandling = async () => {
 export const turnOffLinkHandling = async () => {
 	const fallback = (await readRouterKeys())?.["X-WebApp-Fallback"];
 	const current = await xdgMime("query", "default", "x-scheme-handler/https");
-	if (fallback && current === ROUTER_ID)
-		await xdgMime("default", fallback, ...SCHEMES);
 	await fsp.rm(routerDesktop, { force: true });
 	await fsp.rm(routerScript, { force: true });
+	// Without the router, a list of defaults can already resolve to the browser.
+	if (
+		fallback &&
+		current === ROUTER_ID &&
+		(await xdgMime("query", "default", "x-scheme-handler/https")) !== fallback
+	)
+		await xdgMime("default", fallback, ...SCHEMES);
 	return fallback;
 };
 
