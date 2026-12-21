@@ -1,5 +1,4 @@
 import {
-	existsSync,
 	mkdirSync,
 	readFileSync,
 	renameSync,
@@ -38,29 +37,63 @@ function normalizeLoadedTurn(raw: ConversationTurn): ConversationTurn {
 	};
 }
 
+function isErrnoWithCode(err: unknown, code: string): boolean {
+	return (
+		typeof err === "object" &&
+		err !== null &&
+		"code" in err &&
+		(err as { code?: unknown }).code === code
+	);
+}
+
 export function loadChatThreads(): ChatThread[] {
 	const filePath = getHistoryFilePath();
-	if (!existsSync(filePath)) return [];
 
+	let raw: string;
 	try {
-		const raw = readFileSync(filePath, "utf8");
-		const parsed = JSON.parse(raw) as Partial<StoredHistory>;
-		if (!Array.isArray(parsed.threads)) return [];
-
-		return parsed.threads
-			.filter(
-				(t): t is ChatThread =>
-					Boolean(t && typeof t.id === "string" && Array.isArray(t.turns) && t.turns.length > 0),
-			)
-			.map((t) => ({
-				...t,
-				turns: t.turns.map(normalizeLoadedTurn),
-			}))
-			.sort((a, b) => b.updatedAt - a.updatedAt)
-			.slice(0, MAX_THREADS);
-	} catch {
-		return [];
+		raw = readFileSync(filePath, "utf8");
+	} catch (err) {
+		if (isErrnoWithCode(err, "ENOENT")) {
+			return [];
+		}
+		const reason = err instanceof Error ? err.message : String(err);
+		throw new Error(
+			`Could not read chat history at ${filePath} (${reason}). The existing file was left untouched.`,
+		);
 	}
+
+	let parsed: Partial<StoredHistory> | null;
+	try {
+		parsed = JSON.parse(raw) as Partial<StoredHistory> | null;
+	} catch (err) {
+		const reason = err instanceof Error ? err.message : String(err);
+		throw new Error(
+			`Chat history at ${filePath} is corrupted (${reason}). Refusing to overwrite it; fix or remove the file to recover.`,
+		);
+	}
+
+	if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.threads)) {
+		throw new Error(
+			`Chat history at ${filePath} has an unexpected format. Refusing to overwrite it; fix or remove the file to recover.`,
+		);
+	}
+
+	return parsed.threads
+		.filter(
+			(t): t is ChatThread =>
+				Boolean(
+					t &&
+						typeof t.id === "string" &&
+						Array.isArray(t.turns) &&
+						t.turns.length > 0,
+				),
+		)
+		.map((t) => ({
+			...t,
+			turns: t.turns.map(normalizeLoadedTurn),
+		}))
+		.sort((a, b) => b.updatedAt - a.updatedAt)
+		.slice(0, MAX_THREADS);
 }
 
 function writeChatThreads(threads: ChatThread[]): void {

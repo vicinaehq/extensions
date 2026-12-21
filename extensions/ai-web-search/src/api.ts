@@ -48,7 +48,7 @@ export function buildTavilyQuery(
 	if (priorChronological.length === 0) return query;
 	const words = query.trim().split(/\s+/);
 	if (words.length <= 4 || ANAPHORA_RE.test(query)) {
-		return `${priorChronological[0].query} ${query}`.slice(
+		return `${priorChronological[priorChronological.length - 1].query} ${query}`.slice(
 			0,
 			MAX_FOLLOWUP_QUERY_LEN,
 		);

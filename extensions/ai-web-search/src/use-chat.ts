@@ -53,6 +53,17 @@ export function createThread(query: string): ChatThread {
 	};
 }
 
+function loadInitialHistory(): { threads: ChatThread[]; error: string | null } {
+	try {
+		return { threads: loadChatThreads(), error: null };
+	} catch (err) {
+		return {
+			threads: [],
+			error: err instanceof Error ? err.message : String(err),
+		};
+	}
+}
+
 export function useChatController(options: {
 	initialQuery?: string;
 	initialThread?: ChatThread | null;
@@ -63,7 +74,10 @@ export function useChatController(options: {
 		if (options.initialThread) return options.initialThread;
 		return initialQuery ? createThread(initialQuery) : null;
 	});
-	const [history, setHistory] = useState<ChatThread[]>(() => loadChatThreads());
+	const [initialHistoryState] = useState(() => loadInitialHistory());
+	const [history, setHistory] = useState<ChatThread[]>(
+		initialHistoryState.threads,
+	);
 
 	const threadRef = useRef<ChatThread | null>(thread);
 	threadRef.current = thread;
@@ -71,6 +85,7 @@ export function useChatController(options: {
 	const abortRef = useRef<AbortController | null>(null);
 	const mountedRef = useRef(true);
 	const didAutoLaunchRef = useRef(false);
+	const didShowLoadErrorRef = useRef(false);
 
 	const persistThread = useCallback((nextThread: ChatThread) => {
 		const updated = upsertChatThread(nextThread);
@@ -83,22 +98,19 @@ export function useChatController(options: {
 		(
 			turnId: string,
 			updater: (prev: ConversationTurn) => ConversationTurn,
-			persist = false,
-		) => {
-			setThread((prev) => {
-				if (!prev) return prev;
-				const nextThread: ChatThread = {
-					...prev,
-					updatedAt: Date.now(),
-					turns: prev.turns.map((t) => (t.id === turnId ? updater(t) : t)),
-				};
-				threadRef.current = nextThread;
-				if (persist) {
-					const updated = upsertChatThread(nextThread);
-					setHistory(updated);
-				}
-				return nextThread;
-			});
+		): ChatThread | null => {
+			const prev = threadRef.current;
+			if (!prev) return null;
+			const nextThread: ChatThread = {
+				...prev,
+				updatedAt: Date.now(),
+				turns: prev.turns.map((t) => (t.id === turnId ? updater(t) : t)),
+			};
+			threadRef.current = nextThread;
+			if (mountedRef.current) {
+				setThread(nextThread);
+			}
+			return nextThread;
 		},
 		[],
 	);
@@ -146,11 +158,17 @@ export function useChatController(options: {
 			if (mountedRef.current) {
 				setThread(activeThread);
 			}
-			persistThread(activeThread);
 
-			const prefs = getPreferenceValues<Preferences>();
-
+			let initialPersistFailed = false;
 			try {
+				try {
+					persistThread(activeThread);
+				} catch (persistErr) {
+					initialPersistFailed = true;
+					throw persistErr;
+				}
+
+				const prefs = getPreferenceValues<Preferences>();
 				const tavilyQuery = buildTavilyQuery(query, priorChronological);
 				const { results, images } = await searchTavily(
 					tavilyQuery,
@@ -182,19 +200,46 @@ export function useChatController(options: {
 				);
 
 				if (!controller.signal.aborted && mountedRef.current) {
-					updateLatestTurn(turnId, (t) => ({ ...t, phase: "done" }), true);
+					const doneThread = updateLatestTurn(turnId, (t) => ({
+						...t,
+						phase: "done",
+					}));
+					if (doneThread) {
+						try {
+							persistThread(doneThread);
+						} catch (persistErr) {
+							const persistMessage =
+								persistErr instanceof Error
+									? persistErr.message
+									: String(persistErr);
+							await showToast({
+								style: Toast.Style.Failure,
+								title: "Failed to Save History",
+								message: persistMessage,
+							});
+						}
+					}
 				}
 			} catch (err) {
 				if (controller.signal.aborted || !mountedRef.current) return;
 				const message = err instanceof Error ? err.message : String(err);
-				updateLatestTurn(
-					turnId,
-					(t) => ({ ...t, phase: "error", errorMsg: message }),
-					true,
-				);
+				const failedThread = updateLatestTurn(turnId, (t) => ({
+					...t,
+					phase: "error",
+					errorMsg: message,
+				}));
+				if (failedThread && !initialPersistFailed) {
+					try {
+						persistThread(failedThread);
+					} catch {
+						// Preserve the primary failure toast below.
+					}
+				}
 				await showToast({
 					style: Toast.Style.Failure,
-					title: "Search Failed",
+					title: initialPersistFailed
+						? "Failed to Save History"
+						: "Search Failed",
 					message,
 				});
 			} finally {
@@ -223,15 +268,24 @@ export function useChatController(options: {
 		});
 		if (!confirmed) return false;
 
-		const updated = deleteChatThread(target.id);
-		if (mountedRef.current) {
-			setHistory(updated);
-			if (threadRef.current?.id === target.id) {
-				threadRef.current = null;
-				setThread(null);
+		try {
+			const updated = deleteChatThread(target.id);
+			if (mountedRef.current) {
+				setHistory(updated);
+				if (threadRef.current?.id === target.id) {
+					threadRef.current = null;
+					setThread(null);
+				}
 			}
+			return true;
+		} catch (err) {
+			await showToast({
+				style: Toast.Style.Failure,
+				title: "Failed to Delete Chat",
+				message: err instanceof Error ? err.message : String(err),
+			});
+			return false;
 		}
-		return true;
 	}, []);
 
 	const clearAllThreads = useCallback(async () => {
@@ -245,11 +299,20 @@ export function useChatController(options: {
 		});
 		if (!confirmed) return false;
 
-		const updated = clearChatThreads();
-		if (mountedRef.current) {
-			setHistory(updated);
+		try {
+			const updated = clearChatThreads();
+			if (mountedRef.current) {
+				setHistory(updated);
+			}
+			return true;
+		} catch (err) {
+			await showToast({
+				style: Toast.Style.Failure,
+				title: "Failed to Clear History",
+				message: err instanceof Error ? err.message : String(err),
+			});
+			return false;
 		}
-		return true;
 	}, []);
 
 	const stopStreaming = useCallback(() => {
@@ -258,20 +321,35 @@ export function useChatController(options: {
 		if (!current || current.turns.length === 0) return;
 		const latest = current.turns[0];
 		if (latest.phase === "searching" || latest.phase === "synthesizing") {
-			updateLatestTurn(
-				latest.id,
-				(t) => ({
-					...t,
-					phase: t.answer ? "done" : "error",
-					errorMsg: t.answer ? null : "Stopped.",
-				}),
-				true,
-			);
+			const stoppedThread = updateLatestTurn(latest.id, (t) => ({
+				...t,
+				phase: t.answer ? "done" : "error",
+				errorMsg: t.answer ? null : "Stopped.",
+			}));
+			if (stoppedThread) {
+				try {
+					persistThread(stoppedThread);
+				} catch (err) {
+					void showToast({
+						style: Toast.Style.Failure,
+						title: "Failed to Save History",
+						message: err instanceof Error ? err.message : String(err),
+					});
+				}
+			}
 		}
-	}, [updateLatestTurn]);
+	}, [persistThread, updateLatestTurn]);
 
 	useEffect(() => {
 		mountedRef.current = true;
+		if (initialHistoryState.error && !didShowLoadErrorRef.current) {
+			didShowLoadErrorRef.current = true;
+			void showToast({
+				style: Toast.Style.Failure,
+				title: "Failed to Load History",
+				message: initialHistoryState.error,
+			});
+		}
 		if (initialQuery && !didAutoLaunchRef.current) {
 			didAutoLaunchRef.current = true;
 			void runTurn(initialQuery, "initial");
@@ -280,7 +358,7 @@ export function useChatController(options: {
 			mountedRef.current = false;
 			abortRef.current?.abort();
 		};
-	}, [initialQuery, runTurn]);
+	}, [initialHistoryState.error, initialQuery, runTurn]);
 
 	return {
 		thread,
