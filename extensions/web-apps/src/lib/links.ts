@@ -45,10 +45,18 @@ const readRouterKeys = async () => {
 	}
 };
 
-/** True when the router is installed and is the default handler for links. */
+const defaultFor = (scheme: string) => xdgMime("query", "default", scheme);
+
+/** The schemes whose default handler isn't `id`. */
+const schemesNotHandledBy = async (id: string) => {
+	const defaults = await Promise.all(SCHEMES.map(defaultFor));
+	return SCHEMES.filter((_, i) => defaults[i] !== id);
+};
+
+/** True when the router is installed and is the default handler for http and https links. */
 export const isLinkHandlingOn = async () =>
 	Boolean(await readRouterKeys()) &&
-	(await xdgMime("query", "default", "x-scheme-handler/https")) === ROUTER_ID;
+	(await schemesNotHandledBy(ROUTER_ID)).length === 0;
 
 /** Single-quote a string for sh. */
 const sh = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -198,7 +206,7 @@ fallback "$@"
 
 /** Make the router the default link handler, remembering the current one. */
 export const turnOnLinkHandling = async () => {
-	const current = await xdgMime("query", "default", "x-scheme-handler/https");
+	const current = await defaultFor("x-scheme-handler/https");
 	const fallback =
 		current && current !== ROUTER_ID
 			? current
@@ -206,25 +214,28 @@ export const turnOnLinkHandling = async () => {
 	if (!fallback)
 		throw new Error("No default browser is set to send other links to");
 	await writeRouter(await listWebApps([]), fallback);
-	// mimeapps.list can be read-only (Home Manager) and already list the router.
-	if (!(await isLinkHandlingOn()))
-		await xdgMime("default", ROUTER_ID, ...SCHEMES);
+	// mimeapps.list can be read-only (Home Manager) and already list the router,
+	// so only set the schemes that don't resolve to it yet.
+	const unset = await schemesNotHandledBy(ROUTER_ID);
+	if (unset.length) await xdgMime("default", ROUTER_ID, ...unset);
 	return fallback;
 };
 
 /** Give links back to the browser that had them before, and remove the router. */
 export const turnOffLinkHandling = async () => {
 	const fallback = (await readRouterKeys())?.["X-WebApp-Fallback"];
-	const current = await xdgMime("query", "default", "x-scheme-handler/https");
+	const notRouted = await schemesNotHandledBy(ROUTER_ID);
+	const routed = SCHEMES.filter((s) => !notRouted.includes(s));
 	await fsp.rm(routerDesktop, { force: true });
 	await fsp.rm(routerScript, { force: true });
-	// Without the router, a list of defaults can already resolve to the browser.
-	if (
-		fallback &&
-		current === ROUTER_ID &&
-		(await xdgMime("query", "default", "x-scheme-handler/https")) !== fallback
-	)
-		await xdgMime("default", fallback, ...SCHEMES);
+	if (!fallback || !routed.length) return fallback;
+	// Without the router, a read-only list of defaults (Home Manager) can
+	// already resolve to the browser. Set each scheme that the router had
+	// and that doesn't resolve to the browser now, including any that still
+	// name the removed router.
+	const notFallback = await schemesNotHandledBy(fallback);
+	const restore = routed.filter((s) => notFallback.includes(s));
+	if (restore.length) await xdgMime("default", fallback, ...restore);
 	return fallback;
 };
 
