@@ -190,7 +190,7 @@ export const atomicWrite = async (file: string, data: string | Buffer) => {
 export const writeWebApp = async (spec: WebAppSpec) => {
 	const host = new URL(spec.url).hostname;
 	const exec = [
-		spec.browser.executable,
+		spec.browser.command,
 		`--profile-directory=${spec.profile}`,
 		`--app=${spec.url}`,
 	]

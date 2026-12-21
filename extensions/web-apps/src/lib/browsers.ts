@@ -80,6 +80,12 @@ export type Profile = { directory: string; name: string };
 export type InstalledBrowser = BrowserDefinition & {
 	/** Absolute path of the executable: a preferred path, or else the one found on PATH. */
 	executable: string;
+	/**
+	 * What launchers run: the preferred path, or else the bare name found on
+	 * PATH. A bare name keeps working when the browser moves to another PATH
+	 * directory, as it does on NixOS between user and system packages.
+	 */
+	command: string;
 	profiles: Profile[];
 };
 
@@ -143,11 +149,16 @@ const readProfiles = async (browser: BrowserDefinition): Promise<Profile[]> => {
 export const findInstalledBrowsers = async (): Promise<InstalledBrowser[]> => {
 	const found = await Promise.all(
 		BROWSERS.map(async (browser) => {
-			const executable =
-				(await findFirstExecutable(browser.preferredPaths ?? [])) ??
-				(await findOnPath(browser.executables));
+			const preferred = await findFirstExecutable(browser.preferredPaths ?? []);
+			const executable = preferred ?? (await findOnPath(browser.executables));
 			if (!executable) return undefined;
-			return { ...browser, executable, profiles: await readProfiles(browser) };
+			const command = preferred ?? path.basename(executable);
+			return {
+				...browser,
+				executable,
+				command,
+				profiles: await readProfiles(browser),
+			};
 		}),
 	);
 	return found.filter((b): b is InstalledBrowser => b !== undefined);

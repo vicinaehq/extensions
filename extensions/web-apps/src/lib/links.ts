@@ -81,9 +81,12 @@ const fallbackCommand = async (id: string) => {
 	let placed = false;
 	const words: string[] = [];
 	const args = splitExec(exec);
-	// A Nix store path disappears after an update; the one on PATH is stable.
-	if (args[0]?.startsWith("/nix/store/"))
-		args[0] = (await findOnPath([path.basename(args[0])])) ?? args[0];
+	// A Nix store path disappears after an update. The bare name on PATH is
+	// stable, also when the package moves between user and system profiles.
+	if (args[0]?.startsWith("/nix/store/")) {
+		const name = path.basename(args[0]);
+		if (await findOnPath([name])) args[0] = name;
+	}
 	for (const arg of args) {
 		if (/^%[uUfF]$/.test(arg)) {
 			if (!placed) words.push('"$@"');
