@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9d70f4"/>
+      <stop offset="1" stop-color="#7d4be6"/>
+    </linearGradient>
+    <filter id="shadow" filterUnits="userSpaceOnUse" x="-8" y="-8" width="40" height="40">
+      <feDropShadow dx="0" dy="0.45" stdDeviation="0.6" flood-color="#2a1060" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g filter="url(#shadow)" transform="translate(256 256) scale(12.6) translate(-12 -12)"
+     fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <!-- the layer behind -->
+    <path d="M6 8V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2"/>
+    <!-- the keyboard in front -->
+    <rect x="2" y="8" width="16" height="12" rx="2"/>
+    <path d="M5.5 11.5h.01M8.5 11.5h.01M11.5 11.5h.01M14.5 11.5h.01M7 14.5h.01M10 14.5h.01M13 14.5h.01M7 17.2h6"/>
+  </g>
+</svg>
