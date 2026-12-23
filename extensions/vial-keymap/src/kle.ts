@@ -111,12 +111,18 @@ export type BoardKey = KleKey &
 /**
  * Split the keyboard's packed layout-options value into one choice per option. The options are
  * packed most significant first, so the last option sits in the lowest bits; a checkbox option
- * takes 1 bit and a select with n choices takes as many bits as n - 1 needs.
+ * takes 1 bit and a select with n choices takes ceil(log2(n)) bits.
  */
 export function layoutChoices(labels: (string | string[])[] | undefined, value: number): number[] {
 	const bitLength = (n: number) => (n === 0 ? 0 : n.toString(2).length);
-	// A select is [name, choice 0, choice 1, ...].
-	const widths = (labels ?? []).map((l) => (typeof l === "string" ? 1 : bitLength(l.length - 2)));
+	const width = (l: string | string[]) => {
+		if (typeof l === "string") return 1; // a checkbox: just its name
+		const choices = l.length - 1; // a select: [name, choice 0, choice 1, ...]
+		// Choices are numbered 0 to choices - 1, so the field must hold choices - 1:
+		// bitLength(choices - 1) = ceil(log2(choices)), e.g. 2 choices -> 1 bit, 3 or 4 -> 2 bits.
+		return bitLength(choices - 1);
+	};
+	const widths = (labels ?? []).map(width);
 	const choices = new Array(widths.length).fill(0);
 	let v = value >>> 0;
 	for (let i = widths.length - 1; i >= 0; i--) {
