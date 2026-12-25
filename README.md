@@ -38,6 +38,8 @@ npm install
 npm run build
 ```
 
+If the extension has a `pnpm-lock.yaml` file, use `pnpm` instead of `npm`.
+
 If all of the above succeeded, the extension should now be installed and ready to be used. Restarting vicinae is not required.
 
 ## Submit Your Extension
@@ -52,6 +54,7 @@ Review the [extension publication and review rules](/skills/extension-reviewer/S
 
 - Fork this repository
 - Add or update your extension under the `extensions/` directory
+- Include one lockfile: `package-lock.json` if you use `npm`, or `pnpm-lock.yaml` if you use `pnpm`. Extensions that use `pnpm` are not available as Nix packages yet.
 - Create a pull request with a clear description of your extension
 - Wait for a review from the maintainers
 

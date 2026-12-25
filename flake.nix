@@ -49,7 +49,10 @@
       packages = forEachSystem (
         { system, pkgs, ... }:
         lib.pipe (builtins.readDir ./extensions) [
-          (lib.filterAttrs (_name: type: type == "directory"))
+          # mkVicinaeExtension only supports npm, so extensions that use pnpm are left out
+          (lib.filterAttrs (
+            name: type: type == "directory" && builtins.pathExists ./extensions/${name}/package-lock.json
+          ))
           (lib.mapAttrs (
             name: _type:
             vicinae.lib.${system}.mkVicinaeExtension {

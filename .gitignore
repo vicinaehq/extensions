@@ -38,9 +38,8 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # Finder (MacOS) folder config
 .DS_Store
 
-# for the time being, we only support npm so package-lock.json
+# for the time being, we only support npm and pnpm, so package-lock.json or pnpm-lock.yaml
 bun.lock
-pnpm-lock.*
 yarn.lock
 
 vicinae-env.d.ts
