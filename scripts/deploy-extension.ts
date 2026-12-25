@@ -1,6 +1,7 @@
 import path from 'path';
 import { spawnSync } from 'child_process';
 import fsp from 'fs/promises';
+import { installDependencies } from './install-dependencies';
 import { createZipFromFolder } from './zip-utils';
 
 const STORE_BASE_URL = process.env.STORE_BASE_URL ?? 'http://localhost:3000/v1';
@@ -34,12 +35,7 @@ async function deployExtension(extensionName: string): Promise<boolean> {
 
 	// Install dependencies
 	console.log(`Installing dependencies for ${extensionName}...`);
-	const installRes = spawnSync('npm', ['ci', '--legacy-peer-deps'], {
-		cwd: fullPath,
-		stdio: 'inherit'
-	});
-
-	if (installRes.status !== 0) {
+	if (!await installDependencies(fullPath)) {
 		console.error(`❌ Failed to install dependencies for ${extensionName}`);
 		return false;
 	}

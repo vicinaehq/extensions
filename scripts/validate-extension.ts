@@ -1,6 +1,7 @@
 import path from 'path';
 import fsp from 'fs/promises';
 import manifestSchema from '../schemas/manifest';
+import { findLockfile } from './install-dependencies';
 
 interface ValidationError {
 	extension: string;
@@ -34,7 +35,6 @@ async function validateExtension(extensionName: string, checkGitHub = true): Pro
 
 	// Read package.json
 	const packageJsonPath = path.join(extensionPath, 'package.json');
-	const lockfile = path.join(extensionPath, "package-lock.json");
 	let pkg: any;
 
 	try {
@@ -49,11 +49,13 @@ async function validateExtension(extensionName: string, checkGitHub = true): Pro
 		return errors;
 	}
 
-	if (!await fsp.exists(lockfile)) {
+	try {
+		await findLockfile(extensionPath);
+	} catch (error) {
 		errors.push({
 			extension: extensionName,
-			field: 'package-lock.json',
-			message: `A package-lock.json file is required. Please use 'npm install' to generate one.`
+			field: 'lockfile',
+			message: (error as Error).message
 		});
 	}
 

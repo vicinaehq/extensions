@@ -32,7 +32,7 @@ CI is authoritative for deterministic checks. Do not create AI findings for thes
 
 - Extension directory and manifest schema validation.
 - Required manifest fields, commands, categories, and valid asset references.
-- Presence and consistency of `package-lock.json` and dependency metadata.
+- Presence and consistency of `package-lock.json` or `pnpm-lock.yaml` and dependency metadata.
 - Static extension validation, including `vici lint`.
 - File-shape, generated-file, and other repository checks already reported by workflows.
 
