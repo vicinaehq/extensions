@@ -1,0 +1,58 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "recoll-search",
+  "title": "Recoll Search",
+  "description": "Search inside your documents (PDF, Word, Excel, PowerPoint, email, text and more) using your Recoll index.",
+  "author": "romanbaranovic",
+  "license": "MIT",
+  "icon": "icon.png",
+  "categories": ["Productivity", "System"],
+  "platforms": ["Linux"],
+  "commands": [
+    {
+      "name": "search-documents",
+      "title": "Search Documents",
+      "subtitle": "Recoll",
+      "description": "Search the contents of documents indexed by Recoll.",
+      "keywords": ["recoll", "full text", "content", "pdf", "word", "documents"],
+      "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "configDir",
+      "title": "Recoll Configuration Directory",
+      "description": "Leave empty to use Recoll's default, usually ~/.recoll.",
+      "type": "textfield",
+      "placeholder": "~/.recoll",
+      "required": false
+    },
+    {
+      "name": "completeLastWord",
+      "title": "Matching",
+      "label": "Match the beginning of the last word",
+      "description": "Finds \"invoice\" while you have only typed \"invo\".",
+      "type": "checkbox",
+      "default": true,
+      "required": false
+    },
+    {
+      "name": "stemming",
+      "title": "",
+      "label": "Match other forms of a word",
+      "description": "Uses the stemming languages of your Recoll index. Turn it off if your documents are in a language Recoll cannot stem.",
+      "type": "checkbox",
+      "default": true,
+      "required": false
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  },
+  "dependencies": { "@vicinae/api": "^0.31.2" },
+  "devDependencies": { "@types/node": "^22.0.0", "@types/react": "^19.1.17", "typescript": "^5.9.2" }
+}
