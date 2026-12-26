@@ -1,51 +1,120 @@
 {
-  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
-  "name": "aria2-manager",
-  "title": "Aria2 Manager",
-  "description": "All-in-one download manager powered by Aria2 and yt-dlp.",
-  "categories": ["Web"],
-  "license": "MIT",
-  "platforms": ["Linux", "macOS"],
-  "author": "ozer-01",
-  "contributors": [],
-  "pastContributors": [],
-  "icon": "extension_icon.png",
-  "commands": [
-    {
-      "name": "index",
-      "title": "Downloads",
-      "subtitle": "Aria2 Manager",
-      "description": "Monitor active downloads",
-      "mode": "view"
-    },
-    {
-      "name": "quick-add",
-      "title": "Quick Download",
-      "subtitle": "URL or Clipboard",
-      "description": "Add download from URL or clipboard",
-      "mode": "no-view",
-      "arguments": [
-        {
-          "name": "url",
-          "placeholder": "Link or ⏎ for Clipboard",
-          "type": "text",
-          "required": false
-        }
-      ]
-    }
-  ],
-  "preferences": [],
-  "scripts": {
-    "build": "vici build",
-    "dev": "vici develop",
-    "format": "biome format --write src",
-    "lint": "vici lint"
-  },
-  "dependencies": {
-    "@vicinae/api": "^0.22.2"
-  },
-  "devDependencies": {
-    "typescript": "^5.9.2",
-    "@biomejs/biome": "2.3.2"
-  }
+	"$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+	"name": "aria2-manager",
+	"title": "Aria2 Manager",
+	"description": "Download and manage files, torrents and videos with aria2 and yt-dlp.",
+	"categories": [
+		"Web"
+	],
+	"license": "MIT",
+	"platforms": [
+		"Linux",
+		"macOS"
+	],
+	"author": "ozer-01",
+	"contributors": [],
+	"pastContributors": [],
+	"icon": "extension_icon.png",
+	"commands": [
+		{
+			"name": "index",
+			"title": "Downloads",
+			"subtitle": "Aria2 Manager",
+			"description": "Add, pause, resume and remove downloads or select torrent files",
+			"mode": "view"
+		},
+		{
+			"name": "quick-add",
+			"title": "Quick Download",
+			"subtitle": "URL or Clipboard",
+			"description": "Add download from URL or clipboard",
+			"mode": "no-view",
+			"arguments": [
+				{
+					"name": "url",
+					"placeholder": "Link or ⏎ for Clipboard",
+					"type": "text",
+					"required": false
+				}
+			]
+		}
+	],
+	"preferences": [
+		{
+			"name": "downloadDir",
+			"title": "Download Folder",
+			"description": "Where files are saved",
+			"required": false,
+			"type": "textfield",
+			"default": "~/Downloads"
+		},
+		{
+			"name": "quality",
+			"title": "Default Video Quality",
+			"description": "Used by yt-dlp",
+			"required": false,
+			"type": "dropdown",
+			"default": "best",
+			"data": [
+				{
+					"title": "Best",
+					"value": "best"
+				},
+				{
+					"title": "1080p",
+					"value": "1080p"
+				},
+				{
+					"title": "720p",
+					"value": "720p"
+				},
+				{
+					"title": "Audio only",
+					"value": "audio"
+				}
+			]
+		},
+		{
+			"name": "maxConcurrent",
+			"title": "Parallel Downloads",
+			"description": "Maximum active aria2 downloads (applies when aria2 restarts)",
+			"required": false,
+			"type": "textfield",
+			"default": "5"
+		},
+		{
+			"name": "rpcPort",
+			"title": "RPC Port",
+			"description": "Local aria2 port (1024–65535). Stop the previous daemon before changing it.",
+			"required": false,
+			"type": "textfield",
+			"default": "16800"
+		},
+		{
+			"name": "chooseFiles",
+			"title": "Torrents",
+			"label": "Let me choose files before a torrent starts",
+			"description": "New torrents wait paused until you select files or resume",
+			"type": "checkbox",
+			"required": false,
+			"default": true
+		}
+	],
+	"scripts": {
+		"build": "vici build",
+		"test": "sh tests/run.sh",
+		"dev": "vici develop",
+		"format": "biome format --write src",
+		"lint": "vici lint",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@vicinae/api": "^0.31.2"
+	},
+	"devDependencies": {
+		"typescript": "^5.9.2",
+		"@biomejs/biome": "2.3.2",
+		"@types/react": "^19.0.0",
+		"@types/node": "^22.0.0"
+	}
 }

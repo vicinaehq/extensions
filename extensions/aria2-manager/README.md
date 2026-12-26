@@ -1,57 +1,65 @@
 # Aria2 Manager
 
-Control your downloads directly from Vicinae using Aria2 and yt-dlp. This extension acts as a powerful GUI wrapper, allowing you to manage downloads without opening a terminal.
+Download files, torrents and videos from Vicinae. Files and torrents go through [aria2](https://aria2.github.io/), videos through [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
-## Features (v1.1)
+## Updating from the previous store release
 
-*   **Download Manager:** View Active, Waiting, and Completed tasks with real-time status updates.
-*   **Smart Add:** Paste any URL or Magnet link into the search bar.
-*   **Video Downloader:** Automatically detects YouTube/Video URLs and uses `yt-dlp` to extract media.
-*   **High Quality Support:**
-    *   **Best Quality:** Downloads separate video (1080p/4K) and audio streams and merges them automatically (Requires FFmpeg).
-    *   **Quality Selection:** Choose between Best, 1080p, 720p, or Audio Only directly from the UI.
-    *   **Lazy Merge:** Merging happens in the background so you can continue using the app.
-*   **Task Control:** Pause, Resume, and Remove tasks. "Open File" action for completed downloads.
-*   **Security:** Sandboxed execution with strict filename sanitization to prevent command injection.
+The previous release could leave an aria2 process running on port 6800 without an RPC secret. Updating the extension does not stop that process. Finish any old transfers, then restart your computer or stop just the aria2 process started by the old extension. Leave independently managed aria2 services alone.
+
+The new version starts with a separate download list. Existing files stay on disk, including any unfinished `.video.mp4` and `.audio.m4a` pairs. The extension does not import or merge those old pairs.
 
 ## Requirements
 
-### 1. Aria2 (Required)
-The core download engine.
+Install the tools with your package manager.
 
-*   **Ubuntu/Debian:** `sudo apt install aria2`
-*   **Arch Linux:** `sudo pacman -S aria2`
+| Tool | Needed for |
+| --- | --- |
+| `aria2` | Files, torrents, magnet links |
+| `yt-dlp` | Videos |
+| `ffmpeg` | Joining separate video and audio. Without it you only get formats that already include sound, usually at lower resolution. |
 
-### 2. yt-dlp (Recommended)
-Required for downloading videos from YouTube, Vimeo, Twitch, and 1000+ other sites.
+The extension starts yt-dlp with `--ignore-config` so local settings cannot change the output paths or progress format. If FFmpeg is unavailable, **Audio only** requires a separate audio stream. Install FFmpeg to extract audio from a combined format.
 
-*   **Linux:** `sudo curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp && sudo chmod a+rx /usr/local/bin/yt-dlp`
+## Usage
 
-### 3. FFmpeg (Recommended)
-Required for **High Quality** (1080p+) downloads. High-quality streams are often split into separate video/audio files; FFmpeg is used to merge them.
-Without FFmpeg, downloads will fallback to 720p (single file) to ensure playability.
+Open **Downloads** and paste a link. Press Enter to start it. Typing anything else searches your list.
 
-*   **Ubuntu/Debian:** `sudo apt install ffmpeg`
-*   **Arch Linux:** `sudo pacman -S ffmpeg`
+- YouTube, Vimeo, Twitch, X, Instagram, TikTok, Facebook and Dailymotion links are treated as videos. For other sites, choose **Add as Video** in the action panel.
+- The dropdown next to the search bar sets video quality: best, up to 1080p, up to 720p or audio only.
+- New torrents start paused so you can pick files with **Select Files**. Resume them to download everything. You can turn this off in the preferences.
+- **Remove from List** keeps the files. **Move Files to Trash** removes them too.
 
-## Configuration
+**Quick Download** takes a link as an argument, or reads it from the clipboard.
 
-The extension uses sensible defaults but respects the standard Aria2 environment variables if set globally:
+## Keyboard shortcuts
 
-*   **Download Directory:** Defaults to `~/Downloads`.
-*   **RPC Port:** Internal daemon runs on port `6800`.
-*   **Security:** Internal daemon enforces strict security settings (custom tokens, cross-origin checks) by default.
+With a link in the search bar, **Enter** adds it. Otherwise, the selected download determines the action.
 
-## Troubleshooting
+| Download | Enter | Shift+Enter |
+| --- | --- | --- |
+| Multi-file torrent | Pause or resume | Select files |
+| Video, file or single-file torrent | Pause or resume | Copy link when available |
+| Completed download on disk | Open file | Show in folder |
+| Failed download with retry available | Retry | Copy link when available |
 
-*   **"Video downloaded as two files (.video.mp4 / .audio.m4a)":** This happens if FFmpeg is missing or the merge process was interrupted. Ensure FFmpeg is installed. The extension periodically scans to attempt re-merging valid pairs.
-*   **"Download Failed":** Check if the URL is accessible. For YouTube, ensure `yt-dlp` is up to date (`sudo yt-dlp -U`).
+On Linux, **Ctrl+X** removes the entry and **Ctrl+Shift+X** moves its files to Trash by default. For a new paused torrent, use **Shift+Enter** to choose files before starting it.
+
+In the file picker, **Enter** toggles the highlighted file. **Ctrl+A** selects all files and **Ctrl+Shift+A** clears the selection. Press **Ctrl+Enter** to start or apply your selection, or press Enter on the top action row. On macOS use Command in place of Ctrl.
+
+If moving files to Trash fails, the stopped item stays in the list so you can try again. The extension removes empty torrent folders and leaves unrelated files in place.
+
+## Preferences
+
+Choose a download folder (default `~/Downloads`), video quality and whether torrents wait for file selection. The parallel download limit applies when aria2 starts. Stop the extension’s aria2 process before changing the RPC port to avoid running two instances against the same session.
+
+## Background processes
+
+Downloads keep running after you close Vicinae. aria2 runs as a local daemon, and each video has its own yt-dlp process.
+
+The daemon listens on the loopback interface (port 16800 by default), requires a randomly generated secret and verifies TLS certificates.
+
+The extension stores the RPC secret, aria2 session and video job records and logs in its support directory. These can contain download URLs. Removing a video from the list also removes its job record and log.
 
 ## Development
 
-To run this extension locally:
-
-```bash
-npm install
-npm run dev
-```
+Run `npm ci --legacy-peer-deps`, then `npm run lint`, `npm run typecheck` and `npm test`. The tests use a local stand-in for yt-dlp. Run `sh tests/run.sh tests/local-torrent.cjs` for a separate test with aria2c on loopback and temporary files. It simulates Trash by moving files within the test directory.
