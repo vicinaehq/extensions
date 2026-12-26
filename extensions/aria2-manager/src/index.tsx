@@ -1,664 +1,441 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { List, ActionPanel, Action, showToast, Toast, Icon, Color, confirmAlert, Alert, open } from '@vicinae/api';
-import { exec, spawn } from 'child_process';
-import { promisify } from 'util';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
-import type { Aria2Task, DownloadInfo } from './types';
-import { Aria2Client, getAria2Client } from './lib/aria2-client';
-import { ensureDaemonRunning, getDaemonStatus } from './lib/aria2-daemon';
-import { extractVideoUrl, isYtDlpInstalled, YtDlpError } from './lib/yt-dlp-handler';
-import { isFfmpegInstalled, mergeMedia } from './lib/ffmpeg-utils';
-import { detectUrlType, isValidUrl, taskToDownloadInfo, formatBytes, formatSpeed, formatTimeRemaining, getStatusIcon } from './lib/utils';
+import {
+	Action,
+	ActionPanel,
+	Alert,
+	Color,
+	confirmAlert,
+	Icon,
+	Keyboard,
+	List,
+	openExtensionPreferences,
+	showToast,
+	Toast,
+} from "@vicinae/api";
+import { isDeepStrictEqual } from "node:util";
+import { existsSync } from "node:fs";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getConfig } from "./lib/config";
+import {
+	addDownload,
+	listDownloads,
+	pauseDownload,
+	removeDownload,
+	resumeDownload,
+	retryDownload,
+} from "./lib/downloads";
+import { formatBytes, formatDuration } from "./lib/format";
+import type { Download, DownloadState } from "./lib/model";
+import { errorMessage } from "./lib/system";
+import { classifyLink, magnetName } from "./lib/url";
+import { fetchTitle, type Quality } from "./lib/ytdlp";
+import { SelectFiles } from "./select-files";
 
-const execAsync = promisify(exec);
+const SECTIONS: { title: string; states: DownloadState[] }[] = [
+	{ title: "Downloading", states: ["active"] },
+	{ title: "Waiting and Paused", states: ["queued", "paused"] },
+	{ title: "Failed", states: ["error"] },
+	{ title: "Completed", states: ["complete"] },
+];
 
-// Config
-const RPC_URL = 'http://localhost:6800/jsonrpc';
-const RPC_SECRET: string | null = null;
-// Use user's Downloads directory, fallback to home/Downloads, or error if no home
-const DOWNLOAD_DIR = process.env.HOME ? path.join(process.env.HOME, 'Downloads') : '/tmp';
+const ICONS: Record<DownloadState, { source: Icon; tintColor: Color }> = {
+	active: { source: Icon.Download, tintColor: Color.Blue },
+	queued: { source: Icon.Clock, tintColor: Color.SecondaryText },
+	paused: { source: Icon.Pause, tintColor: Color.Orange },
+	complete: { source: Icon.CheckCircle, tintColor: Color.Green },
+	error: { source: Icon.XMarkCircle, tintColor: Color.Red },
+};
 
-/**
- * Main Download Manager Command
- * Entry point for the Vicinae extension
- */
+function useDownloads(config: ReturnType<typeof getConfig>) {
+	const [downloads, setDownloads] = useState<Download[]>();
+	const [aria2Error, setAria2Error] = useState<string>();
+	const busy = useRef<Promise<void> | undefined>(undefined);
+
+	const refresh = useCallback(
+		async (afterAction = false) => {
+			while (busy.current) {
+				if (!afterAction) return;
+				await busy.current;
+			}
+			const request = (async () => {
+				const result = await listDownloads(config);
+				setDownloads((old) =>
+					isDeepStrictEqual(old, result.downloads) ? old : result.downloads,
+				);
+				setAria2Error(result.aria2Error?.message);
+			})().catch((error) => {
+				console.error("Download refresh failed", error);
+			});
+			busy.current = request;
+			try {
+				await request;
+			} finally {
+				if (busy.current === request) busy.current = undefined;
+			}
+		},
+		[config],
+	);
+
+	useEffect(() => {
+		refresh();
+		const timer = setInterval(() => refresh(), 1000);
+		return () => clearInterval(timer);
+	}, [refresh]);
+
+	return { downloads, aria2Error, refresh };
+}
+
+function useVideoTitle(url: string | undefined) {
+	const [result, setResult] = useState<{ url: string; title: string }>();
+
+	useEffect(() => {
+		if (!url) return;
+		const controller = new AbortController();
+		const timer = setTimeout(async () => {
+			const title = await fetchTitle(url, controller.signal);
+			if (!controller.signal.aborted) setResult({ url, title });
+		}, 400);
+		return () => {
+			clearTimeout(timer);
+			controller.abort();
+		};
+	}, [url]);
+
+	// undefined while loading
+	return result && result.url === url ? result.title : undefined;
+}
+
+function accessories(d: Download): List.Item.Accessory[] {
+	const items: List.Item.Accessory[] = [];
+	const percent =
+		d.total > 0 ? `${Math.floor((d.completed / d.total) * 100)}%` : undefined;
+
+	if (d.state === "active") {
+		const busy = d.phase === "Merging" || d.phase === "Converting";
+		if (busy)
+			return [
+				{ text: `${d.phase}…` },
+				{ tag: { value: "Video", color: Color.Red } },
+			];
+		const parts = [percent ?? "Starting", `${formatBytes(d.speed)}/s`];
+		if (d.phase) parts.unshift(d.phase);
+		if (d.speed > 0 && d.total > d.completed) {
+			parts.push(`${formatDuration((d.total - d.completed) / d.speed)} left`);
+		}
+		items.push({ text: parts.join(" · ") });
+	} else if (d.state === "paused" && percent) {
+		items.push({ text: percent });
+	} else if (d.state === "complete" && d.total > 0 && d.engine === "aria2") {
+		items.push({ text: formatBytes(d.total) });
+	}
+
+	if (d.isTorrent)
+		items.push({ tag: { value: "Torrent", color: Color.Purple } });
+	if (d.engine === "ytdlp")
+		items.push({ tag: { value: "Video", color: Color.Red } });
+	return items;
+}
+
 export default function Command() {
-    // State
-    const [isConnected, setIsConnected] = useState(false);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [downloads, setDownloads] = useState<DownloadInfo[]>([]);
-    const [searchText, setSearchText] = useState('');
-    const [isProcessing, setIsProcessing] = useState(false);
-    const [ytDlpAvailable, setYtDlpAvailable] = useState<boolean | null>(null);
-    const [ffmpegAvailable, setFfmpegAvailable] = useState<boolean | null>(null);
-    const [quality, setQuality] = useState<'best' | '1080p' | '720p' | 'audio'>('best');
-    const [lastUpdate, setLastUpdate] = useState<number>(Date.now()); // For forcing re-renders
-
-    // Aria2 client ref
-    const clientRef = useRef<Aria2Client | null>(null);
-
-    // Initialize client
-    useEffect(() => {
-        clientRef.current = getAria2Client(RPC_URL, RPC_SECRET);
-    }, []);
-
-    // Check daemon and connect
-    const initializeDaemon = useCallback(async () => {
-        try {
-            setIsLoading(true);
-            setError(null);
-
-            // Check yt-dlp availability
-            const ytdlp = await isYtDlpInstalled();
-            setYtDlpAvailable(ytdlp);
-
-            // Check ffmpeg availability
-            const ffmpeg = await isFfmpegInstalled();
-            setFfmpegAvailable(ffmpeg);
-
-            // Check daemon status
-            const status = await getDaemonStatus(RPC_URL);
-
-            if (!status.installed) {
-                setError('aria2c is not installed. Install with: sudo apt install aria2');
-                setIsLoading(false);
-                return;
-            }
-
-            if (!status.running) {
-                // Start daemon
-                const result = await ensureDaemonRunning({
-                    rpcPort: 6800,
-                    rpcSecret: RPC_SECRET || undefined,
-                    downloadDir: DOWNLOAD_DIR,
-                });
-
-                if (!result.success) {
-                    setError(result.message);
-                    setIsLoading(false);
-                    return;
-                }
-            }
-
-            setIsConnected(true);
-            setIsLoading(false);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to connect to aria2');
-            setIsLoading(false);
-        }
-    }, []);
-
-    // Initialize on mount
-    useEffect(() => {
-        initializeDaemon();
-    }, [initializeDaemon]);
-
-    // Fetch all downloads
-    const loadDownloads = useCallback(async () => {
-        if (!clientRef.current) return;
-
-        setIsLoading(true);
-
-        try {
-            const { active, waiting, stopped } = await clientRef.current.getAllTasks();
-
-            const allTasks: Aria2Task[] = [...active, ...waiting, ...stopped];
-            const downloadInfos = allTasks.map(taskToDownloadInfo);
-
-            setDownloads(downloadInfos);
-            setLastUpdate(Date.now());
-            setError(null);
-        } catch (err) {
-            console.error('[aria2] Fetch error:', err);
-        } finally {
-            setIsLoading(false);
-        }
-    }, []);
-
-
-    // Fetch downloads on connect and poll every 5 seconds for status updates
-    useEffect(() => {
-        if (!isConnected) return;
-
-        loadDownloads();
-
-        // Poll every 1 second for smoother live updates
-        const interval = setInterval(() => {
-            loadDownloads();
-        }, 1000);
-
-        return () => clearInterval(interval);
-    }, [isConnected]);
-
-    // Smart add download handler
-    const handleAddDownload = useCallback(async (input: string) => {
-        if (!clientRef.current || !input.trim()) return;
-
-        const trimmedInput = input.trim();
-
-        if (!isValidUrl(trimmedInput)) {
-            await showToast({ style: Toast.Style.Failure, title: 'Invalid URL or magnet link' });
-            return;
-        }
-
-        setIsProcessing(true);
-        setSearchText('');
-
-        try {
-            const urlType = detectUrlType(trimmedInput);
-            let downloadUrl = trimmedInput;
-            let filename: string | undefined;
-
-            // Handle YouTube/video URLs via yt-dlp
-            if ((urlType === 'youtube' || urlType === 'video') && ytDlpAvailable) {
-                await showToast({ style: Toast.Style.Animated, title: 'Extracting video URL...' });
-
-                try {
-                    // Start extraction with selected quality
-                    let result = await extractVideoUrl(trimmedInput, { quality });
-
-                    if (result.isSplit && result.videoUrl && result.audioUrl) {
-                        // Split download mode (High Quality) requires FFmpeg
-                        if (!ffmpegAvailable) {
-                            await showToast({
-                                style: Toast.Style.Failure,
-                                title: 'FFmpeg missing',
-                                message: 'Cannot handle HQ download. Falling back to 720p...'
-                            });
-
-                            // Fallback to 720p (Single File)
-                            try {
-                                result = await extractVideoUrl(trimmedInput, { quality: '720p' });
-                                // Proceed to standard single file download logic below
-                            } catch (fallbackErr) {
-                                throw new Error('FFmpeg missing and 720p fallback failed');
-                            }
-                        } else {
-                            // FFmpeg available: Proceed with Split Download
-                            const options: Record<string, string> = { dir: DOWNLOAD_DIR };
-
-                            // Add Video
-                            const videoName = `${result.filename}.video.mp4`;
-                            await clientRef.current.addUri([result.videoUrl], { ...options, out: videoName });
-
-                            // Add Audio
-                            const audioName = `${result.filename}.audio.m4a`;
-                            await clientRef.current.addUri([result.audioUrl], { ...options, out: audioName });
-
-                            await showToast({ style: Toast.Style.Success, title: 'High Quality Download Started', message: 'Downloading video and audio content separately' });
-
-                            // Refresh and return
-                            await loadDownloads();
-                            setTimeout(() => loadDownloads(), 1500);
-                            return; // Exit here as we handled adding
-                        }
-                    }
-
-                    // Standard single file download
-                    downloadUrl = result.url;
-                    filename = result.filename;
-                    await showToast({ style: Toast.Style.Success, title: 'Found video', message: result.title });
-                } catch (err) {
-                    if (err instanceof YtDlpError) {
-                        await showToast({ style: Toast.Style.Failure, title: 'yt-dlp error', message: err.message });
-                        setIsProcessing(false);
-                        return;
-                    }
-                    throw err;
-                }
-            }
-
-            // Add to Aria2
-            const options: Record<string, string> = {
-                dir: DOWNLOAD_DIR,
-            };
-
-            if (filename) {
-                options.out = filename;
-            }
-
-            const gid = await clientRef.current.addUri([downloadUrl], options);
-            await showToast({ style: Toast.Style.Success, title: 'Download started!', message: `GID: ${gid.slice(-6)}` });
-
-            // Refresh list immediately
-            await loadDownloads();
-
-            // Refresh again after 1.5s to get metadata (file size, etc.)
-            setTimeout(() => loadDownloads(), 1500);
-        } catch (err) {
-            await showToast({ style: Toast.Style.Failure, title: 'Failed to add download', message: err instanceof Error ? err.message : 'Unknown error' });
-        } finally {
-            setIsProcessing(false);
-        }
-    }, [ytDlpAvailable, ffmpegAvailable, loadDownloads, quality]);
-
-    // Lazy Merge Watcher
-    useEffect(() => {
-        if (!ffmpegAvailable || !isConnected) return;
-
-        const scanAndMerge = async () => {
-            try {
-                // Read download dir
-                if (!fs.existsSync(DOWNLOAD_DIR)) return;
-                const files = await fs.promises.readdir(DOWNLOAD_DIR);
-
-                // Find candidate video files (.video.mp4)
-                const videoFiles = files.filter(f => f.endsWith('.video.mp4'));
-
-                for (const videoFile of videoFiles) {
-                    const baseName = videoFile.replace('.video.mp4', '');
-                    const audioFile = `${baseName}.audio.m4a`;
-
-                    // Check if matching audio exists
-                    if (files.includes(audioFile)) {
-                        const videoPath = `${DOWNLOAD_DIR}/${videoFile}`;
-                        const audioPath = `${DOWNLOAD_DIR}/${audioFile}`;
-                        const outputPath = `${DOWNLOAD_DIR}/${baseName}.mp4`;
-
-                        // Check for .aria2 control files (this implies download is still active)
-                        const videoAria = `${videoPath}.aria2`;
-                        const audioAria = `${audioPath}.aria2`;
-
-                        if (!fs.existsSync(videoAria) && !fs.existsSync(audioAria)) {
-                            // Check if output file already exists to avoid re-merging/race conditions
-                            if (fs.existsSync(outputPath)) {
-                                // Maybe already merged? Or manual file?
-                                // Skip to avoid overwriting or infinite merge loops if source files aren't deleted quickly enough
-                                continue;
-                            }
-
-                            // Both downloads finished!
-                            await showToast({ style: Toast.Style.Animated, title: 'Merging streams...', message: baseName });
-                            await mergeMedia(videoPath, audioPath, outputPath);
-                            await showToast({ style: Toast.Style.Success, title: 'Merge Complete', message: `${baseName}.mp4` });
-                            loadDownloads();
-                        }
-                    }
-                }
-            } catch (err) {
-                console.error('Lazy merge scan error:', err);
-            }
-        };
-
-        const interval = setInterval(scanAndMerge, 5000);
-        return () => clearInterval(interval);
-    }, [ffmpegAvailable, isConnected]);
-
-    // Handle search submit (Enter key)
-    const handleSearchSubmit = useCallback(() => {
-        if (searchText.trim()) {
-            handleAddDownload(searchText);
-        }
-    }, [searchText, handleAddDownload]);
-
-    // Pause download
-    const handlePause = useCallback(async (gid: string) => {
-        if (!clientRef.current) return;
-        try {
-            await clientRef.current.pause(gid);
-            await showToast({ style: Toast.Style.Success, title: 'Download paused' });
-            await loadDownloads();
-        } catch (err) {
-            await showToast({ style: Toast.Style.Failure, title: 'Failed to pause download' });
-        }
-    }, [loadDownloads]);
-
-    // Resume download
-    const handleResume = useCallback(async (gid: string) => {
-        if (!clientRef.current) return;
-        try {
-            await clientRef.current.unpause(gid);
-            await showToast({ style: Toast.Style.Success, title: 'Download resumed' });
-            await loadDownloads();
-        } catch (err) {
-            await showToast({ style: Toast.Style.Failure, title: 'Failed to resume download' });
-        }
-    }, [loadDownloads]);
-
-    // Remove download - handles both active, completed AND split (audio/video) downloads
-    const handleRemove = useCallback(async (gid: string, status: DownloadInfo['status'], filePath: string | null, dir: string, name: string, deleteFile: boolean = false) => {
-        if (!clientRef.current) return;
-
-        try {
-            // Step 1: Identify Sibling File (Split Download Cleanup)
-            // If deleting a .video.mp4, check for a corresponding .audio.m4a
-            let siblingGid: string | null = null;
-            let siblingPath: string | null = null;
-
-            if (name.endsWith('.video.mp4')) {
-                const audioName = name.replace('.video.mp4', '.audio.m4a');
-                const siblingTask = downloads.find(d => d.name === audioName);
-                if (siblingTask) siblingGid = siblingTask.gid;
-                if (dir) siblingPath = `${dir}/${audioName}`;
-            }
-
-            // Step 2: Stop/Remove Tasks
-            // Force remove active tasks to release file locks
-            if (status === 'active' || status === 'waiting' || status === 'paused') {
-                try {
-                    await clientRef.current.remove(gid, true);
-                } catch { /* Ignore if task is already gone */ }
-            }
-
-            if (siblingGid) {
-                try {
-                    await clientRef.current.remove(siblingGid, true);
-                } catch { /* Ignore sibling errors */ }
-            }
-
-            // Step 3: Wait for File Lock Release & Status Update
-            // Critical: Wait for OS to release file handle and Aria2 to update internal state
-            await new Promise(resolve => setTimeout(resolve, 500));
-
-            // Step 4: Clean Session Memory
-            // Remove the "Stopped/Error" result from Aria2 memory so it doesn't reappear in the UI
-            try {
-                await clientRef.current.removeDownloadResult(gid);
-            } catch { /* Ignore if already cleared */ }
-
-            if (siblingGid) {
-                try {
-                    await clientRef.current.removeDownloadResult(siblingGid);
-                } catch { /* Ignore */ }
-            }
-
-            // Step 5: Delete Files from Disk
-            if (deleteFile) {
-                const deletePath = async (pathToDelete: string) => {
-                    if (!pathToDelete) return;
-                    try {
-                        if (fs.existsSync(pathToDelete)) {
-                            const stat = fs.statSync(pathToDelete);
-                            if (stat.isDirectory()) {
-                                fs.rmSync(pathToDelete, { recursive: true, force: true });
-                            } else {
-                                fs.unlinkSync(pathToDelete);
-                            }
-                        }
-                        // Clean up control file
-                        const ariaControl = `${pathToDelete}.aria2`;
-                        if (fs.existsSync(ariaControl)) {
-                            fs.unlinkSync(ariaControl);
-                        }
-                    } catch (err) {
-                        console.error('File deletion error:', pathToDelete, err);
-                    }
-                };
-
-                const mainPath = filePath || (dir && name ? `${dir}/${name}` : null);
-                if (mainPath) await deletePath(mainPath);
-
-                if (siblingPath) await deletePath(siblingPath);
-
-                await showToast({ style: Toast.Style.Success, title: 'Download and files removed' });
-            } else {
-                await showToast({ style: Toast.Style.Success, title: 'Download removed' });
-            }
-
-            // Step 6: Refresh List
-            await loadDownloads();
-
-        } catch (err) {
-            console.error('[aria2] handleRemove fatal:', err);
-            await showToast({ style: Toast.Style.Failure, title: 'Error removing download', message: String(err) });
-        }
-    }, [downloads, loadDownloads]);
-
-    // Remove with confirmation for deleting file
-    const handleRemoveWithConfirm = useCallback(async (download: DownloadInfo) => {
-        const { gid, status, filePath, dir, name } = download;
-
-        // Construct actual path to check if file exists
-        const actualPath = filePath || (dir && name ? `${dir}/${name}` : null);
-
-        // If file exists, ask if user wants to delete it too
-        if (actualPath && fs.existsSync(actualPath)) {
-            const confirmed = await confirmAlert({
-                title: 'Remove Download',
-                message: `Do you also want to delete the file "${name}" from disk?`,
-                primaryAction: {
-                    title: 'Delete File',
-                    style: Alert.ActionStyle.Destructive,
-                },
-                dismissAction: {
-                    title: 'Keep File',
-                },
-            });
-            await handleRemove(gid, status, filePath, dir, name, confirmed);
-        } else {
-            await handleRemove(gid, status, filePath, dir, name, false);
-        }
-    }, [handleRemove]);
-
-    // Open file location
-    // Open file location - Safe spawn
-    const handleOpenLocation = useCallback(async (dir?: string) => {
-        if (!dir) return; // Guard against undefined
-        try {
-            // Use spawn to avoid shell injection
-            // Helper function to handle spawn promise
-            await new Promise<void>((resolve, reject) => {
-                const process = spawn('xdg-open', [dir], { stdio: 'ignore' });
-                process.on('error', reject);
-                process.on('exit', (code) => {
-                    if (code === 0) resolve();
-                    else reject(new Error(`xdg-open exited with code ${code}`));
-                });
-                process.unref(); // Don't block parent
-            });
-        } catch (err) {
-            console.error('Failed to open location:', err);
-            await showToast({ style: Toast.Style.Failure, title: 'Failed to open folder' });
-        }
-    }, []);
-
-    // Group downloads by status (filtering out hidden audio helper files)
-    const shouldShow = (d: DownloadInfo) => !d.name.endsWith('.audio.m4a');
-
-    const activeDownloads = downloads.filter(d => d.status === 'active' && shouldShow(d));
-    const waitingDownloads = downloads.filter(d => (d.status === 'waiting' || d.status === 'paused') && shouldShow(d));
-    const completedDownloads = downloads.filter(d => d.status === 'complete' && shouldShow(d));
-    const errorDownloads = downloads.filter(d => (d.status === 'error' || d.status === 'removed') && shouldShow(d));
-
-    // Build subtitle - minimal, only show errors if present
-    const getSubtitle = (download: DownloadInfo): string => {
-        const { status, errorMessage } = download;
-
-        if (status === 'error' && errorMessage) {
-            return `Error: ${errorMessage}`;
-        }
-
-        // No subtitle for normal downloads - keep it clean
-        return '';
-    };
-
-    // Build accessories - dynamic progress for active downloads, static for others
-    const getAccessories = (download: DownloadInfo): List.Item.Accessory[] => {
-        const accessories: List.Item.Accessory[] = [];
-
-        // Active Download Progress
-        if (download.status === 'active') {
-            const progressPercent = download.progress.toFixed(1);
-            const speed = formatSpeed(download.downloadSpeed);
-            const eta = formatTimeRemaining(download.eta);
-
-            accessories.push({
-                text: `${progressPercent}% • ${speed} • ETA: ${eta}`
-            });
-        }
-
-        // Only show Torrent tag (static metadata)
-        if (download.isTorrent) {
-            accessories.push({ tag: { value: 'Torrent', color: Color.Purple } });
-        }
-
-        return accessories;
-    };
-
-    // Check if search text looks like a valid URL
-    const hasValidUrlInput = searchText.trim() && isValidUrl(searchText.trim());
-
-    // Render item actions - now includes Add Download as first action when URL is in search bar
-    const renderItemActions = (download: DownloadInfo) => {
-        const { gid, status, dir, filePath } = download;
-        const isActive = status === 'active';
-        const isPaused = status === 'paused';
-        const isComplete = status === 'complete';
-
-        return (
-            <ActionPanel>
-                {/* Add Download action - appears first when valid URL in search bar */}
-                {hasValidUrlInput && (
-                    <ActionPanel.Section>
-                        <Action
-                            title="Add Download"
-                            icon={Icon.Plus}
-                            onAction={handleSearchSubmit}
-                        />
-                    </ActionPanel.Section>
-                )}
-                <ActionPanel.Section>
-                    {isActive && (
-                        <Action
-                            title="Pause Download"
-                            icon={Icon.Pause}
-                            onAction={() => handlePause(gid)}
-                            shortcut={{ modifiers: ["cmd"], key: "p" }}
-                        />
-                    )}
-                    {isPaused && (
-                        <Action
-                            title="Resume Download"
-                            icon={Icon.Play}
-                            onAction={() => handleResume(gid)}
-                            shortcut={{ modifiers: ["cmd"], key: "u" }}
-                        />
-                    )}
-                    {isComplete && (
-                        <>
-                            {filePath && (
-                                <Action
-                                    title="Open File"
-                                    icon={Icon.Document}
-                                    onAction={() => open(filePath)}
-                                    shortcut={{ modifiers: ["cmd"], key: "o" }}
-                                />
-                            )}
-                            <Action
-                                title="Open Location"
-                                icon={Icon.Folder}
-                                onAction={() => handleOpenLocation(dir)}
-                                shortcut={{ modifiers: ["cmd", "shift"], key: "o" }}
-                            />
-                        </>
-                    )}
-                </ActionPanel.Section>
-                <ActionPanel.Section>
-                    <Action
-                        title="Remove Download"
-                        icon={Icon.Trash}
-                        style={Action.Style.Destructive}
-                        onAction={() => handleRemoveWithConfirm(download)}
-                        shortcut={{ modifiers: ["cmd"], key: "backspace" }}
-                    />
-                </ActionPanel.Section>
-            </ActionPanel>
-        );
-    };
-
-    // Render download item - text-only status display
-    const renderDownloadItem = (download: DownloadInfo) => (
-        <List.Item
-            key={`${download.gid}-${download.progress.toFixed(0)}-${lastUpdate}`}
-            id={download.gid}
-            title={download.name}
-            subtitle={getSubtitle(download)}
-            accessories={getAccessories(download)}
-            actions={renderItemActions(download)}
-        />
-    );
-
-    // Error view
-    if (error && !isConnected) {
-        return (
-            <List>
-                <List.EmptyView
-                    icon={Icon.XMarkCircle}
-                    title="Connection Error"
-                    description={error}
-                    actions={
-                        <ActionPanel>
-                            <Action title="Retry" icon={Icon.ArrowClockwise} onAction={initializeDaemon} />
-                        </ActionPanel>
-                    }
-                />
-            </List>
-        );
-    }
-
-    return (
-        <List
-            isLoading={isLoading || isProcessing}
-            filtering={false}
-            searchText={searchText}
-            onSearchTextChange={setSearchText}
-            navigationTitle={`Downloads ${activeDownloads.length > 0 ? `(${activeDownloads.length} active)` : ''}`}
-            searchBarPlaceholder="Enter URL, magnet link, or YouTube video link..."
-            searchBarAccessory={
-                <List.Dropdown
-                    tooltip="Select Download Quality"
-                    value={quality}
-                    onChange={(newValue) => setQuality(newValue as any)}
-                >
-                    <List.Dropdown.Item title="Best" value="best" icon={Icon.Star} />
-                    <List.Dropdown.Item title="1080p" value="1080p" icon={Icon.Monitor} />
-                    <List.Dropdown.Item title="720p" value="720p" icon={Icon.Mobile} />
-                    <List.Dropdown.Item title="Audio" value="audio" icon={Icon.Music} />
-                </List.Dropdown>
-            }
-            actions={
-                <ActionPanel>
-                    <Action
-                        title="Add Download"
-                        icon={Icon.Plus}
-                        onAction={handleSearchSubmit}
-                    />
-                </ActionPanel>
-            }
-        >
-            {downloads.length === 0 ? (
-                <List.EmptyView
-                    icon={Icon.Download}
-                    title="No Downloads"
-                    description="Enter a URL, magnet link, or YouTube video in the search bar to start downloading"
-                />
-            ) : (
-                <>
-                    {activeDownloads.length > 0 && (
-                        <List.Section title="Active" subtitle={`${activeDownloads.length} • Updated: ${new Date(lastUpdate).toLocaleTimeString()}`}>
-                            {activeDownloads.map(renderDownloadItem)}
-                        </List.Section>
-                    )}
-                    {waitingDownloads.length > 0 && (
-                        <List.Section title="Waiting / Paused" subtitle={`${waitingDownloads.length} downloads`}>
-                            {waitingDownloads.map(renderDownloadItem)}
-                        </List.Section>
-                    )}
-                    {completedDownloads.length > 0 && (
-                        <List.Section title="Completed" subtitle={`${completedDownloads.length} downloads`}>
-                            {completedDownloads.map(renderDownloadItem)}
-                        </List.Section>
-                    )}
-                    {errorDownloads.length > 0 && (
-                        <List.Section title="Errors" subtitle={`${errorDownloads.length} downloads`}>
-                            {errorDownloads.map(renderDownloadItem)}
-                        </List.Section>
-                    )}
-                </>
-            )}
-        </List>
-    );
+	const config = useMemo(getConfig, []);
+	const { downloads, aria2Error, refresh } = useDownloads(config);
+	const [searchText, setSearchText] = useState("");
+	const [quality, setQuality] = useState<Quality>(config.quality);
+	const actionBusy = useRef(false);
+	const [pending, setPending] = useState<{ id?: string; title: string }>();
+
+	const query = searchText.trim();
+	const kind = classifyLink(query);
+	const videoTitle = useVideoTitle(kind === "video" ? query : undefined);
+
+	/** Runs an action and reports the outcome in a toast. */
+	const run = async (
+		title: string,
+		task: () => Promise<unknown>,
+		id?: string,
+	) => {
+		// Set synchronously, before even showing the toast, to catch repeated shortcuts.
+		if (actionBusy.current) return;
+		actionBusy.current = true;
+		setPending({ id, title });
+		try {
+			const toast = await showToast({
+				style: Toast.Style.Animated,
+				title: `${title}…`,
+			});
+			try {
+				await task();
+				toast.style = Toast.Style.Success;
+				toast.title = `${title}: done`;
+			} catch (error) {
+				toast.style = Toast.Style.Failure;
+				toast.title = `${title} failed`;
+				toast.message = errorMessage(error);
+			}
+			await refresh(true);
+		} finally {
+			actionBusy.current = false;
+			setPending(undefined);
+		}
+	};
+
+	const add = (asVideo = false) =>
+		run("Add download", async () => {
+			await addDownload(config, query, { quality, asVideo });
+			setSearchText("");
+		});
+
+	const remove = async (d: Download, trashFiles: boolean) => {
+		if (actionBusy.current) return;
+		const confirmed = await confirmAlert({
+			title: trashFiles ? "Move files to Trash?" : "Remove from list?",
+			message: trashFiles
+				? `"${d.name}" and its files`
+				: `"${d.name}" (files stay on disk)`,
+			primaryAction: {
+				title: trashFiles ? "Move to Trash" : "Remove",
+				style: Alert.ActionStyle.Destructive,
+			},
+		});
+		if (confirmed)
+			await run("Remove", () => removeDownload(config, d, trashFiles), d.id);
+	};
+
+	const addActions = kind && !pending && (
+		<ActionPanel.Section>
+			<Action title="Add Download" icon={Icon.Plus} onAction={() => add()} />
+			{kind === "file" && (
+				<Action
+					title="Add as Video (yt-dlp)"
+					icon={Icon.Video}
+					onAction={() => add(true)}
+				/>
+			)}
+		</ActionPanel.Section>
+	);
+
+	const preferences = (
+		<Action
+			title="Open Preferences"
+			icon={Icon.Cog}
+			onAction={openExtensionPreferences}
+		/>
+	);
+
+	const itemActions = (d: Download) => {
+		if (pending)
+			return (
+				<ActionPanel>
+					<Action title={`${pending.title}…`} onAction={() => {}} />
+				</ActionPanel>
+			);
+		const startTitle = d.awaitingFirstStart ? "Download All Files" : "Resume";
+		const hasFile =
+			d.state === "complete" && d.path !== undefined && existsSync(d.path);
+		return (
+			<ActionPanel>
+				{addActions}
+				<ActionPanel.Section>
+					{/* Vicinae assigns Enter and Shift+Enter by position. */}
+					{(d.state === "active" ||
+						d.state === "queued" ||
+						d.state === "paused") && (
+						<Action
+							title={d.state === "paused" ? startTitle : "Pause"}
+							icon={
+								d.state === "paused"
+									? d.awaitingFirstStart
+										? Icon.Download
+										: Icon.Play
+									: Icon.Pause
+							}
+							onAction={() =>
+								d.state === "paused"
+									? run(startTitle, () => resumeDownload(config, d), d.id)
+									: run("Pause", () => pauseDownload(config, d), d.id)
+							}
+						/>
+					)}
+					{d.isTorrent &&
+						d.state !== "complete" &&
+						d.state !== "error" &&
+						(d.fileCount ?? 0) > 1 && (
+							<Action.Push
+								title="Select Files"
+								icon={Icon.CheckList}
+								target={
+									<SelectFiles
+										config={config}
+										gid={d.id}
+										name={d.name}
+										active={d.state !== "paused"}
+										onApplied={() => refresh(true)}
+									/>
+								}
+							/>
+						)}
+					{d.state === "complete" && hasFile && d.path && (
+						<>
+							<Action.Open title="Open File" target={d.path} />
+							<Action.ShowInFinder title="Show in Folder" path={d.path} />
+						</>
+					)}
+					{d.state === "error" && (d.engine === "ytdlp" || d.url) && (
+						<Action
+							title="Retry"
+							icon={Icon.ArrowClockwise}
+							shortcut={Keyboard.Shortcut.Common.Refresh}
+							onAction={() =>
+								run("Retry", () => retryDownload(config, d), d.id)
+							}
+						/>
+					)}
+					{d.url && (
+						<Action.CopyToClipboard
+							title="Copy Link"
+							content={d.url}
+							shortcut={Keyboard.Shortcut.Common.Copy}
+						/>
+					)}
+					{d.errorDetail && (
+						<Action.CopyToClipboard
+							title="Copy Error"
+							content={d.errorDetail}
+						/>
+					)}
+					{d.path && (
+						<Action.CopyToClipboard
+							title="Copy File Path"
+							content={d.path}
+							shortcut={Keyboard.Shortcut.Common.CopyPath}
+						/>
+					)}
+				</ActionPanel.Section>
+				<ActionPanel.Section>
+					<Action
+						title="Remove from List"
+						icon={Icon.XMarkCircle}
+						style="destructive"
+						shortcut={Keyboard.Shortcut.Common.Remove}
+						onAction={() => remove(d, false)}
+					/>
+					<Action
+						title="Move Files to Trash"
+						icon={Icon.Trash}
+						style="destructive"
+						shortcut={Keyboard.Shortcut.Common.RemoveAll}
+						onAction={() => remove(d, true)}
+					/>
+					{preferences}
+				</ActionPanel.Section>
+			</ActionPanel>
+		);
+	};
+
+	// A pasted link is not a search query, so the list stays complete then.
+	const visible = (downloads ?? []).filter(
+		(d) => kind || d.name.toLowerCase().includes(query.toLowerCase()),
+	);
+
+	return (
+		<List
+			isLoading={downloads === undefined}
+			filtering={false}
+			searchText={searchText}
+			onSearchTextChange={setSearchText}
+			searchBarPlaceholder="Paste a link to download, or search your downloads"
+			searchBarAccessory={
+				kind === "magnet" ? undefined : (
+					<List.Dropdown
+						tooltip="Video quality"
+						value={quality}
+						onChange={(value) => setQuality(value as Quality)}
+					>
+						<List.Dropdown.Item title="Best quality" value="best" />
+						<List.Dropdown.Item title="Up to 1080p" value="1080p" />
+						<List.Dropdown.Item title="Up to 720p" value="720p" />
+						<List.Dropdown.Item title="Audio only" value="audio" />
+					</List.Dropdown>
+				)
+			}
+			actions={
+				<ActionPanel>
+					{addActions}
+					{preferences}
+				</ActionPanel>
+			}
+		>
+			{kind && (
+				<List.Section title="New">
+					<List.Item
+						id="new-link"
+						title={
+							kind !== "video"
+								? (kind === "magnet" && magnetName(query)) || "Download"
+								: videoTitle === undefined
+									? "Fetching title…"
+									: videoTitle || "Download video"
+						}
+						subtitle={
+							videoTitle ? "Video" : kind === "magnet" ? "Torrent" : query
+						}
+						icon={Icon.Plus}
+						actions={<ActionPanel>{addActions}</ActionPanel>}
+					/>
+				</List.Section>
+			)}
+			{aria2Error && (
+				<List.Section title="Problem">
+					<List.Item
+						id="aria2-error"
+						title="aria2 is unavailable"
+						subtitle={aria2Error}
+						icon={ICONS.error}
+						actions={<ActionPanel>{preferences}</ActionPanel>}
+					/>
+				</List.Section>
+			)}
+			{SECTIONS.map(({ title, states }) => {
+				// Keep the deferred action panel mounted while a torrent waits for file selection.
+				const items = visible.filter((d) =>
+					states.includes(
+						config.chooseFiles && d.resolvingTorrent && d.state === "active"
+							? "queued"
+							: d.state,
+					),
+				);
+				if (items.length === 0) return null;
+				return (
+					<List.Section
+						key={title}
+						title={title}
+						subtitle={String(items.length)}
+					>
+						{items.map((d) => (
+							<List.Item
+								// Must stay stable between refreshes, or selection and actions are lost.
+								key={d.rowId ?? d.id}
+								id={d.rowId ?? d.id}
+								title={d.name}
+								subtitle={
+									pending?.id === d.id
+										? `${pending.title}…`
+										: d.resolvingTorrent && d.state === "active"
+											? "Fetching metadata…"
+											: d.error
+								}
+								icon={ICONS[d.state]}
+								accessories={accessories(d)}
+								actions={itemActions(d)}
+							/>
+						))}
+					</List.Section>
+				);
+			})}
+			<List.EmptyView
+				icon={Icon.Download}
+				title="No downloads"
+				description="Paste a URL, magnet link or video link into the search bar"
+			/>
+		</List>
+	);
 }
