@@ -44,6 +44,16 @@ The index is not updated by itself. Run `recollindex` regularly with cron or a s
 
 See the [Recoll manual](https://www.recoll.org/usermanual/usermanual.html) for the full query language.
 
+## Searching straight from the main window
+
+Add the command to the fallbacks in `~/.config/vicinae/settings.json`. Then type your words in Vicinae's main window and press `Enter`, without opening the extension first:
+
+```json
+"fallbacks": ["@romanbaranovic/recoll-search:search-documents", "files:search"]
+```
+
+Fallbacks are offered when nothing else matches what you typed. If the command does not appear, check its ID with `vicinae cmd ls`.
+
 ## Actions
 
 | Action | Shortcut |
