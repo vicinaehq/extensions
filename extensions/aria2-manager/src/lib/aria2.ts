@@ -1,3 +1,4 @@
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import type { Download, DownloadState } from "./model";
 
@@ -8,7 +9,7 @@ interface Task {
 	completedLength: string;
 	downloadSpeed: string;
 	dir: string;
-	files: { path: string; uris: { uri: string }[] }[];
+	files: { selected?: string; path: string; uris: { uri: string }[] }[];
 	bittorrent?: { info?: { name: string } };
 	followedBy?: string[];
 	following?: string;
@@ -27,7 +28,20 @@ export class Aria2 {
 	constructor(
 		private readonly port: number,
 		private readonly secret: string,
+		private readonly stateDir?: string,
 	) {}
+
+	// A metadata GID identifies one add, even if the same torrent is added again.
+	private firstStartMarker(gid?: string) {
+		return this.stateDir && gid && /^[a-f0-9]{16}$/i.test(gid)
+			? join(this.stateDir, `pending-torrent-${gid}`)
+			: undefined;
+	}
+
+	private clearFirstStart(gid?: string) {
+		const marker = this.firstStartMarker(gid);
+		if (marker) rmSync(marker, { force: true });
+	}
 
 	call<T>(method: string, ...params: unknown[]): Promise<T> {
 		return this.rpc(`aria2.${method}`, [`token:${this.secret}`, ...params]);
@@ -108,6 +122,18 @@ export class Aria2 {
 			if (infoHash) counts.set(infoHash, (counts.get(infoHash) ?? 0) + 1);
 		return visible.map((task) => {
 			const download = toDownload(task);
+			const marker = this.firstStartMarker(task.following);
+			if (
+				marker &&
+				download.state === "paused" &&
+				download.isTorrent &&
+				task.files.length > 1 &&
+				download.completed === 0 &&
+				task.files.every((file) => file.selected === "true") &&
+				existsSync(marker)
+			) {
+				download.awaitingFirstStart = true;
+			}
 			const parentRow = parentRows.get(task.gid);
 			if (parentRow) download.rowId = parentRow;
 			else if (task.infoHash && counts.get(task.infoHash) === 1)
@@ -119,11 +145,24 @@ export class Aria2 {
 	}
 
 	/** With chooseFiles, torrents wait in a paused state once their file list is known. */
-	add(url: string, dir: string, chooseFiles = false): Promise<string> {
-		return this.call("addUri", [url], {
+	async add(url: string, dir: string, chooseFiles = false): Promise<string> {
+		const gid = await this.call<string>("addUri", [url], {
 			dir,
 			"pause-metadata": String(chooseFiles),
 		});
+		const marker = this.firstStartMarker(gid);
+		if (
+			marker &&
+			chooseFiles &&
+			(/^magnet:/i.test(url) || /\.torrent$/i.test(url.split(/[?#]/, 1)[0]))
+		) {
+			try {
+				writeFileSync(marker, "", { mode: 0o600 });
+			} catch (error) {
+				console.warn("Could not record torrent start state", error);
+			}
+		}
+		return gid;
 	}
 
 	async files(gid: string): Promise<TorrentFile[]> {
@@ -186,7 +225,10 @@ export class Aria2 {
 	}
 
 	async resume(gid: string): Promise<void> {
-		const status = await this.status(gid);
+		const { status, following } = await this.call<Task>("tellStatus", gid, [
+			"status",
+			"following",
+		]);
 		if (status === "active" || status === "waiting") return;
 		if (status !== "paused")
 			throw new Error(`Cannot resume a ${status} download`);
@@ -196,6 +238,7 @@ export class Aria2 {
 			if (!["active", "waiting", "complete"].includes(await this.status(gid)))
 				throw error;
 		}
+		this.clearFirstStart(following);
 		await this.waitFor(
 			gid,
 			(s) => ["active", "waiting", "complete"].includes(s),
@@ -235,6 +278,7 @@ export class Aria2 {
 			await beforeForget(toDownload(task));
 		}
 
+		this.clearFirstStart(task.following ?? gid);
 		if (["active", "waiting", "paused"].includes(task.status)) {
 			await this.call("forceRemove", gid);
 			const deadline = Date.now() + 30_000;

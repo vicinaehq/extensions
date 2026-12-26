@@ -51,7 +51,7 @@ export async function connect(options: DaemonOptions): Promise<Aria2> {
 		);
 	mkdirSync(stateDir, { recursive: true, mode: 0o700 });
 	const secret = loadSecret(stateDir);
-	const client = new Aria2(port, secret);
+	const client = new Aria2(port, secret, stateDir);
 	if (await isUp(client)) return client;
 
 	const binary = findBinary("aria2c");

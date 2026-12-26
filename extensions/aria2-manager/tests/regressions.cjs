@@ -510,3 +510,54 @@ test("direct torrent URL keeps the same row without merging unrelated downloads"
 	assert.equal(rows[1].state, "paused");
 	assert.equal(rows[1].fileCount, 2);
 });
+
+test("first-start label is per torrent and never resets a partial selection", async () => {
+	const dir = fs.mkdtempSync(path.join(tmp, "first-start-"));
+	const rpc = new Aria2(0, "", dir);
+	const parent = "0123456789abcdef";
+	const child = {
+		gid: "abcdef0123456789",
+		following: parent,
+		status: "paused",
+		dir,
+		completedLength: "0",
+		bittorrent: { info: { name: "demo" } },
+		files: ["one", "two"].map((name) => ({
+			path: path.join(dir, "demo", name),
+			uris: [],
+			selected: "true",
+		})),
+	};
+	rpc.rpc = async (method, params) => {
+		if (method === "aria2.addUri") return parent;
+		if (method === "system.multicall") return [[[]], [[child]], [[]]];
+		if (method === "aria2.tellStatus") return child;
+		if (method === "aria2.changeOption") {
+			child.files[1].selected = "false";
+			return "OK";
+		}
+		if (method === "aria2.unpause") {
+			child.status = "active";
+			return child.gid;
+		}
+		if (method === "aria2.forcePause") {
+			child.status = "paused";
+			return child.gid;
+		}
+		throw Error(method);
+	};
+	const first = async () => Boolean((await rpc.list())[0].awaitingFirstStart);
+	assert.equal(await first(), false);
+	await rpc.add("magnet:?xt=urn:btih:" + "a".repeat(40), dir, true);
+	assert.equal(await first(), true);
+	child.files[1].selected = "false";
+	assert.equal(await first(), false);
+	await rpc.applySelection(child.gid, ["1"]);
+	await rpc.pause(child.gid);
+	assert.equal(await first(), false);
+	await rpc.resume(child.gid);
+	assert.equal(child.files[1].selected, "false");
+	child.files[1].selected = "true";
+	await rpc.pause(child.gid);
+	assert.equal(await first(), false);
+});

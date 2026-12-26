@@ -26,7 +26,7 @@ Open **Downloads** and paste a link. Press Enter to start it. Typing anything el
 
 - YouTube, Vimeo, Twitch, X, Instagram, TikTok, Facebook and Dailymotion links are treated as videos. For other sites, choose **Add as Video** in the action panel.
 - The dropdown next to the search bar sets video quality: best, up to 1080p, up to 720p or audio only.
-- New torrents start paused so you can pick files with **Select Files**. Resume them to download everything. You can turn this off in the preferences.
+- New torrents start paused so you can pick files with **Select Files**. Choose **Download All Files** to start a new multi-file torrent with every file selected. You can turn this off in the preferences.
 - **Remove from List** keeps the files. **Move Files to Trash** removes them too.
 
 **Quick Download** takes a link as an argument, or reads it from the clipboard.
@@ -37,7 +37,8 @@ With a link in the search bar, **Enter** adds it. Otherwise, the selected downlo
 
 | Download | Enter | Shift+Enter |
 | --- | --- | --- |
-| Multi-file torrent | Pause or resume | Select files |
+| New multi-file torrent awaiting selection | Download all files | Select files |
+| Started multi-file torrent | Pause or resume | Select files |
 | Video, file or single-file torrent | Pause or resume | Copy link when available |
 | Completed download on disk | Open file | Show in folder |
 | Failed download with retry available | Retry | Copy link when available |

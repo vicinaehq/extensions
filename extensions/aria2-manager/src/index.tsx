@@ -228,6 +228,7 @@ export default function Command() {
 					<Action title={`${pending.title}…`} onAction={() => {}} />
 				</ActionPanel>
 			);
+		const startTitle = d.awaitingFirstStart ? "Download All Files" : "Resume";
 		const hasFile =
 			d.state === "complete" && d.path !== undefined && existsSync(d.path);
 		return (
@@ -239,11 +240,17 @@ export default function Command() {
 						d.state === "queued" ||
 						d.state === "paused") && (
 						<Action
-							title={d.state === "paused" ? "Resume" : "Pause"}
-							icon={d.state === "paused" ? Icon.Play : Icon.Pause}
+							title={d.state === "paused" ? startTitle : "Pause"}
+							icon={
+								d.state === "paused"
+									? d.awaitingFirstStart
+										? Icon.Download
+										: Icon.Play
+									: Icon.Pause
+							}
 							onAction={() =>
 								d.state === "paused"
-									? run("Resume", () => resumeDownload(config, d), d.id)
+									? run(startTitle, () => resumeDownload(config, d), d.id)
 									: run("Pause", () => pauseDownload(config, d), d.id)
 							}
 						/>

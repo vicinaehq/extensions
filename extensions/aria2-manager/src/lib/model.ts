@@ -11,6 +11,7 @@ export interface Download {
 	/** Keep the same list row when aria2 replaces metadata with its torrent. */
 	rowId?: string;
 	resolvingTorrent?: boolean;
+	awaitingFirstStart?: boolean;
 	engine: "aria2" | "ytdlp";
 	name: string;
 	state: DownloadState;

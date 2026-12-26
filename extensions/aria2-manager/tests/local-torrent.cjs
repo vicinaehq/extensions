@@ -22,7 +22,7 @@ test("local aria2 torrent with no peers, trackers or DHT", async (t) => {
 	const port = server.address().port;
 	await new Promise((resolve) => server.close(resolve));
 	const secret = randomUUID();
-	const rpc = new Aria2(port, secret);
+	const rpc = new Aria2(port, secret, dir);
 	const daemon = spawn(
 		"aria2c",
 		[
@@ -89,7 +89,7 @@ test("local aria2 torrent with no peers, trackers or DHT", async (t) => {
 	fs.mkdirSync(path.join(dir, "pack"), { recursive: true });
 	fs.appendFileSync(path.join(dir, "pack", "one"), "abc");
 	await rpc.pause(gid);
-	const reopened = new Aria2(port, secret);
+	const reopened = new Aria2(port, secret, dir);
 	assert.equal((await reopened.list())[0].state, "paused");
 	const control = path.join(dir, "pack.aria2");
 	if (!fs.existsSync(control)) fs.writeFileSync(control, "control");
@@ -152,7 +152,7 @@ test("local aria2 torrent with no peers, trackers or DHT", async (t) => {
 	t.after(() => http.close());
 	const request = once(http, "request", { signal: AbortSignal.timeout(5000) });
 	const url = `http://127.0.0.1:${http.address().port}/demo.torrent?download=1`;
-	const parent = await rpc.add(url, dir, true);
+	const parent = await rpc.add(url, path.join(dir, "http-test"), true);
 	const [, response] = await request;
 	const [before] = await rpc.list();
 	response.writeHead(200, { "Content-Type": "application/x-bittorrent" });
@@ -166,6 +166,12 @@ test("local aria2 torrent with no peers, trackers or DHT", async (t) => {
 			assert.equal(after.fileCount, 2);
 			assert.equal((await rpc.files(after.id)).length, 2);
 			assert.equal(before.rowId ?? before.id, after.rowId ?? after.id);
+			assert.equal(after.awaitingFirstStart, true);
+			await reopened.resume(after.id);
+			await reopened.pause(after.id);
+			const [again] = await new Aria2(port, secret, dir).list();
+			assert.equal(again.completed, 0);
+			assert.ok(!again.awaitingFirstStart);
 			return;
 		}
 		await sleep(50);
