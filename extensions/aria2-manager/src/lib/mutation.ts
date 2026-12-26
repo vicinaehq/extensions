@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import {
 	mkdirSync,
 	readdirSync,
+	readlinkSync,
+	statSync,
 	renameSync,
 	rmSync,
 	rmdirSync,
@@ -19,11 +21,43 @@ function processExists(pid: number): boolean {
 	}
 }
 
+// A Vicinae command can terminate while the Node process keeps running.
+// Use the kernel task ID, not Node's worker_threads.threadId.
+function threadSuffix(): string {
+	if (process.platform === "linux") {
+		try {
+			const tid =
+				readlinkSync("/proc/thread-self").match(/\/task\/(\d+)$/)?.[1];
+			if (tid) return `-t${tid}`;
+		} catch {
+			// No procfs available. Retain the original PID-only lock.
+		}
+	}
+	return "";
+}
+
+function ownerExists(entry: string): boolean {
+	const match = /^(\d+)(?:-t(\d+))?-[a-f0-9-]+$/.exec(entry);
+	const pid = Number(match?.[1]);
+	if (!Number.isSafeInteger(pid) || pid <= 1) return true;
+	if (!processExists(pid)) return false;
+	const tid = match?.[2];
+	if (!tid || process.platform !== "linux" || pid !== process.pid) return true;
+	try {
+		statSync(`/proc/self/task/${tid}`);
+		return true;
+	} catch (error) {
+		// Only reclaim on confirmed absence, never on permission errors.
+		if ((error as NodeJS.ErrnoException).code !== "ENOENT") return true;
+		return threadSuffix() === "";
+	}
+}
+
 /** Cross-process lock. Publish a nonempty directory atomically; reclaim only dead owners. */
 export function acquireMutation(dir: string, name: string): () => void {
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	const target = join(dir, `.${name}.lock`);
-	const owner = `${process.pid}-${randomUUID()}`;
+	const owner = `${process.pid}${threadSuffix()}-${randomUUID()}`;
 	const temporary = join(dir, `.${name}-${owner}.tmp`);
 	mkdirSync(temporary, { mode: 0o700 });
 	try {
@@ -55,13 +89,7 @@ export function acquireMutation(dir: string, name: string): () => void {
 				if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
 				throw error;
 			}
-			if (
-				owners.some((entry) => {
-					const pid = Number(entry.match(/^(\d+)-[a-f0-9-]+$/)?.[1]);
-					return !Number.isSafeInteger(pid) || pid <= 1 || processExists(pid);
-				})
-			)
-				break;
+			if (owners.some(ownerExists)) break;
 			// Remove only the exact dead owner's entry; never recursively remove a published lock.
 			for (const entry of owners) rmSync(join(target, entry), { force: true });
 		}

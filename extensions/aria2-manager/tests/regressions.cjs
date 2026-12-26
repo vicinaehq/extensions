@@ -561,3 +561,45 @@ test("first-start label is per torrent and never resets a partial selection", as
 	await rpc.pause(child.gid);
 	assert.equal(await first(), false);
 });
+
+test(
+	"a live worker owns its lock until termination even with an old mtime",
+	{
+		skip: process.platform !== "linux" || !fs.existsSync("/proc/thread-self"),
+		timeout: 5000,
+	},
+	async (t) => {
+		const { Worker } = require("node:worker_threads");
+		const dir = path.join(tmp, "worker-lock");
+		const worker = new Worker(
+			`
+ const {workerData, parentPort}=require("node:worker_threads");
+ require(workerData.module).acquireMutation(workerData.dir,"downloads");
+ parentPort.postMessage(process.pid);
+ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0);
+ `,
+			{
+				eval: true,
+				workerData: { dir, module: path.join(build, "mutation.js") },
+			},
+		);
+		t.after(() => worker.terminate());
+		const [pid] = await require("node:events").once(worker, "message");
+		assert.equal(pid, process.pid);
+		const lock = path.join(dir, ".downloads.lock");
+		const [owner] = fs.readdirSync(lock);
+		fs.utimesSync(path.join(lock, owner), 1, 1);
+		assert.throws(() => acquireMutation(dir, "downloads"), /in progress/);
+		await worker.terminate();
+		await until(() => {
+			try {
+				const release = acquireMutation(dir, "downloads");
+				release();
+				return true;
+			} catch (e) {
+				if (!e.message.includes("in progress")) throw e;
+				return false;
+			}
+		});
+	},
+);
