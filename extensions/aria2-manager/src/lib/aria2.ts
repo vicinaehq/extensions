@@ -90,7 +90,17 @@ export class Aria2 {
 			if (!Array.isArray(result)) throw new Error(result.message);
 			return result[0];
 		});
-		// Metadata and payload have different GIDs but the same BitTorrent info hash.
+		// A direct .torrent download has no info hash until aria2 parses it.
+		// Reuse the HTTP row for a single successor. Magnets share an info hash.
+		const parentRows = new Map<string, string>();
+		for (const task of tasks) {
+			if (
+				!task.infoHash &&
+				task.followedBy?.length === 1 &&
+				isTorrentFile(task)
+			)
+				parentRows.set(task.followedBy[0], task.gid);
+		}
 		// Keep separate rows for repeated downloads of the same torrent.
 		const visible = tasks.filter((task) => !task.followedBy?.length);
 		const counts = new Map<string, number>();
@@ -98,7 +108,9 @@ export class Aria2 {
 			if (infoHash) counts.set(infoHash, (counts.get(infoHash) ?? 0) + 1);
 		return visible.map((task) => {
 			const download = toDownload(task);
-			if (task.infoHash && counts.get(task.infoHash) === 1)
+			const parentRow = parentRows.get(task.gid);
+			if (parentRow) download.rowId = parentRow;
+			else if (task.infoHash && counts.get(task.infoHash) === 1)
 				download.rowId = `bt:${task.infoHash}`;
 			else if (!task.infoHash && task.bittorrent)
 				download.rowId = task.following;
@@ -266,6 +278,17 @@ const STATES: Record<Task["status"], DownloadState> = {
 	removed: "error",
 };
 
+function isTorrentFile(task: Task): boolean {
+	const file = task.files[0];
+	return (
+		!task.bittorrent &&
+		(file?.path.toLowerCase().endsWith(".torrent") ||
+			!!file?.uris.some(({ uri }) =>
+				uri.split(/[?#]/, 1)[0].toLowerCase().endsWith(".torrent"),
+			))
+	);
+}
+
 function toDownload(task: Task): Download {
 	const paths = task.files
 		.map((f) => f.path)
@@ -300,7 +323,8 @@ function toDownload(task: Task): Download {
 
 	return {
 		id: task.gid,
-		resolvingMagnet:
+		resolvingTorrent:
+			isTorrentFile(task) ||
 			task.files[0]?.path.startsWith("[METADATA]") ||
 			(url?.startsWith("magnet:") && !torrentName),
 		engine: "aria2",

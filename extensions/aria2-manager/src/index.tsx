@@ -388,10 +388,10 @@ export default function Command() {
 				</List.Section>
 			)}
 			{SECTIONS.map(({ title, states }) => {
-				// Keep the deferred action panel mounted while a magnet waits for file selection.
+				// Keep the deferred action panel mounted while a torrent waits for file selection.
 				const items = visible.filter((d) =>
 					states.includes(
-						config.chooseFiles && d.resolvingMagnet && d.state === "active"
+						config.chooseFiles && d.resolvingTorrent && d.state === "active"
 							? "queued"
 							: d.state,
 					),
@@ -412,7 +412,7 @@ export default function Command() {
 								subtitle={
 									pending?.id === d.id
 										? `${pending.title}…`
-										: d.resolvingMagnet && d.state === "active"
+										: d.resolvingTorrent && d.state === "active"
 											? "Fetching metadata…"
 											: d.error
 								}

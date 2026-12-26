@@ -61,7 +61,7 @@ test("local aria2 torrent with no peers, trackers or DHT", async (t) => {
 	);
 	const [metadata] = await rpc.list();
 	assert.equal(metadata.id, magnet);
-	assert.equal(metadata.resolvingMagnet, true);
+	assert.equal(metadata.resolvingTorrent, true);
 	assert.equal(metadata.rowId, "bt:0123456789012345678901234567890123456789");
 	await rpc.remove(magnet);
 	const torrent =
@@ -77,7 +77,7 @@ test("local aria2 torrent with no peers, trackers or DHT", async (t) => {
 	assert.match(paused.rowId, /^bt:/);
 	assert.equal(paused.state, "paused");
 	assert.equal(paused.fileCount, 2);
-	assert.equal(!!paused.resolvingMagnet, false);
+	assert.equal(!!paused.resolvingTorrent, false);
 	await rpc.applySelection(gid, ["1"]);
 	assert.deepEqual(
 		(await rpc.files(gid)).map((f) => f.selected),
@@ -145,4 +145,30 @@ test("local aria2 torrent with no peers, trackers or DHT", async (t) => {
 	await reopened.remove(keep);
 	assert.equal(fs.readFileSync(payload, "utf8"), "keep");
 	assert.equal((await rpc.list()).length, 0);
+
+	// Hold the metadata response open to observe both sides of the HTTP handoff.
+	const http = require("node:http").createServer().listen(0, "127.0.0.1");
+	await once(http, "listening");
+	t.after(() => http.close());
+	const request = once(http, "request", { signal: AbortSignal.timeout(5000) });
+	const url = `http://127.0.0.1:${http.address().port}/demo.torrent?download=1`;
+	const parent = await rpc.add(url, dir, true);
+	const [, response] = await request;
+	const [before] = await rpc.list();
+	response.writeHead(200, { "Content-Type": "application/x-bittorrent" });
+	response.end(torrent);
+	for (let i = 0; i < 60; i++) {
+		const [after] = await rpc.list();
+		if (after?.state === "paused") {
+			assert.equal(before.id, parent);
+			assert.equal(before.resolvingTorrent, true);
+			assert.notEqual(after.id, parent);
+			assert.equal(after.fileCount, 2);
+			assert.equal((await rpc.files(after.id)).length, 2);
+			assert.equal(before.rowId ?? before.id, after.rowId ?? after.id);
+			return;
+		}
+		await sleep(50);
+	}
+	assert.fail("No paused HTTP torrent");
 });

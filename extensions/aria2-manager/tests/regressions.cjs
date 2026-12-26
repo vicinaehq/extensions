@@ -382,7 +382,7 @@ test("magnet handoff preserves the list row and targets the new RPC task", async
 		return queues;
 	};
 	const [before] = await client.list();
-	assert.equal(before.resolvingMagnet, true);
+	assert.equal(before.resolvingTorrent, true);
 	queues = [[[]], [[torrent]], [[{ ...metadata, followedBy: ["payload"] }]]];
 	const rows = await client.list();
 	assert.equal(rows.length, 1);
@@ -456,4 +456,57 @@ test("video cleanup ignores unrelated paths in progress output", async () => {
 	await video.removeVideo(dir, job.id, async (paths) =>
 		assert.deepEqual(paths, [own]),
 	);
+});
+
+test("direct torrent URL keeps the same row without merging unrelated downloads", async () => {
+	const rpc = new Aria2(0, "");
+	const parent = {
+		gid: "http",
+		status: "active",
+		dir: dest,
+		files: [
+			{
+				path: "",
+				uris: [{ uri: "https://example.org/Sintel.TORRENT?download=1" }],
+			},
+		],
+	};
+	const file = {
+		...parent,
+		gid: "archive",
+		files: [
+			{
+				path: "",
+				uris: [{ uri: "https://example.org/file.zip?src=demo.torrent" }],
+			},
+		],
+	};
+	const payload = {
+		gid: "torrent",
+		status: "paused",
+		dir: dest,
+		infoHash: "abc",
+		following: "http",
+		bittorrent: { info: { name: "demo" } },
+		files: ["one", "two"].map((name) => ({
+			path: path.join(dest, "demo", name),
+			uris: [],
+		})),
+	};
+	let queues = [[[parent, file]], [[]], [[]]];
+	rpc.rpc = async () => queues;
+	const [before, ordinary] = await rpc.list();
+	assert.equal(before.resolvingTorrent, true);
+	assert.ok(!ordinary.resolvingTorrent);
+	queues = [
+		[[file]],
+		[[payload]],
+		[[{ ...parent, status: "complete", followedBy: ["torrent"] }]],
+	];
+	const rows = await rpc.list();
+	assert.equal(rows.length, 2);
+	assert.equal(rows[1].rowId, before.id);
+	assert.equal(rows[1].id, "torrent");
+	assert.equal(rows[1].state, "paused");
+	assert.equal(rows[1].fileCount, 2);
 });

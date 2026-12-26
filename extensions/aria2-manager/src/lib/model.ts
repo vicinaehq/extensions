@@ -10,7 +10,7 @@ export interface Download {
 	id: string;
 	/** Keep the same list row when aria2 replaces metadata with its torrent. */
 	rowId?: string;
-	resolvingMagnet?: boolean;
+	resolvingTorrent?: boolean;
 	engine: "aria2" | "ytdlp";
 	name: string;
 	state: DownloadState;
