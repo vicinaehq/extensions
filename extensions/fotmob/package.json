@@ -1,0 +1,69 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "fotmob",
+  "title": "FotMob",
+  "description": "Football matches with line-ups, shot maps, momentum, passing, movement and player stats",
+  "icon": "extension_icon.png",
+  "author": "h1n054ur",
+  "license": "MIT",
+  "categories": [
+    "Fun"
+  ],
+  "platforms": [
+    "Linux",
+    "macOS",
+    "Windows"
+  ],
+  "commands": [
+    {
+      "name": "matches",
+      "title": "Matches",
+      "description": "Matches for any day from the teams and leagues you follow",
+      "mode": "view"
+    },
+    {
+      "name": "my-team",
+      "title": "My Team",
+      "description": "Your team's next match, form, fixtures, table, squad, stats, transfers, history and news",
+      "mode": "view"
+    },
+    {
+      "name": "following",
+      "title": "Following",
+      "description": "Choose your team, and the teams and leagues shown in Matches and News",
+      "mode": "view"
+    },
+    {
+      "name": "search",
+      "title": "Search FotMob",
+      "description": "Find teams, players, leagues and matches",
+      "mode": "view"
+    },
+    {
+      "name": "news",
+      "title": "Football News",
+      "description": "News for the teams and leagues you follow, and what's trending",
+      "mode": "view"
+    },
+    {
+      "name": "next-match",
+      "title": "Next Match",
+      "description": "Shows your team's next kick-off or current score beside the command, and opens My Team",
+      "mode": "no-view",
+      "interval": "5m"
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.31.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "typescript": "^5.9.2"
+  }
+}
