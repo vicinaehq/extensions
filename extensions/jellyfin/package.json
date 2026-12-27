@@ -1,0 +1,114 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "jellyfin",
+  "title": "Jellyfin",
+  "description": "Search, browse and play your Jellyfin libraries: continue watching, next up, remote control and more",
+  "icon": "extension_icon.png",
+  "author": "h1n054ur",
+  "license": "MIT",
+  "categories": [
+    "Media"
+  ],
+  "platforms": [
+    "Linux",
+    "macOS",
+    "Windows"
+  ],
+  "commands": [
+    {
+      "name": "search",
+      "title": "Search Library",
+      "description": "Search and browse every library",
+      "mode": "view"
+    },
+    {
+      "name": "home",
+      "title": "Continue Watching",
+      "description": "Resume, next up and recently added",
+      "mode": "view"
+    },
+    {
+      "name": "now-playing",
+      "title": "Now Playing",
+      "description": "See and control what is playing",
+      "mode": "view"
+    },
+    {
+      "name": "tasks",
+      "title": "Server Tasks",
+      "description": "Run or stop scheduled tasks (administrators)",
+      "mode": "view"
+    },
+    {
+      "name": "open-app",
+      "title": "Open Jellyfin",
+      "description": "Start or focus the Jellyfin desktop app",
+      "mode": "no-view"
+    },
+    {
+      "name": "sign-out",
+      "title": "Sign Out",
+      "description": "Forget the saved Jellyfin sign-in",
+      "mode": "no-view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "openIn",
+      "title": "Open Titles In",
+      "description": "Where Enter opens a title. Both are always in the actions menu",
+      "type": "dropdown",
+      "required": false,
+      "default": "app",
+      "data": [
+        {
+          "title": "Jellyfin desktop app",
+          "value": "app"
+        },
+        {
+          "title": "Web browser",
+          "value": "browser"
+        }
+      ]
+    },
+    {
+      "name": "enterAction",
+      "title": "Enter In The Desktop App",
+      "description": "What Enter does with a film or episode",
+      "type": "dropdown",
+      "required": false,
+      "default": "play",
+      "data": [
+        {
+          "title": "Play (resumes where you left off)",
+          "value": "play"
+        },
+        {
+          "title": "Show details",
+          "value": "details"
+        }
+      ]
+    },
+    {
+      "name": "appCommand",
+      "title": "Desktop App Path",
+      "description": "Only if the app is not found: a program or script that opens it",
+      "type": "textfield",
+      "required": false,
+      "default": ""
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.31.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.2",
+    "@types/node": "^22",
+    "@types/react": "^19"
+  }
+}
