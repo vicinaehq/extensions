@@ -20,6 +20,7 @@ async function localApp(jellyfin: Api): Promise<Session | undefined> {
 
 // True once the program is up. Flatpak and macOS open start fine and then exit with an error when the app
 // is missing, and explorer.exe exits with 1 even when it worked.
+// One that is still running after two seconds is the app itself, which only exits when the user closes it.
 const run = ([program, ...args]: string[]) =>
   new Promise<boolean>((resolve) => {
     const child = spawn(program, args, { detached: true, stdio: "ignore" });
