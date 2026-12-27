@@ -133,18 +133,53 @@ export function layoutChoices(labels: (string | string[])[] | undefined, value: 
 	return choices;
 }
 
-/** The keys visible with the keyboard's current layout options, and what each is bound to. */
+/** Top-left corner of the box around `keys`, with their rotation applied. */
+function topLeft(keys: KleKey[]): { x: number; y: number } {
+	let x = Infinity;
+	let y = Infinity;
+	for (const k of keys) {
+		const a = (k.r * Math.PI) / 180;
+		for (const dx of [k.x - k.rx, k.x + k.w - k.rx]) {
+			for (const dy of [k.y - k.ry, k.y + k.h - k.ry]) {
+				x = Math.min(x, k.rx + dx * Math.cos(a) - dy * Math.sin(a));
+				y = Math.min(y, k.ry + dx * Math.sin(a) + dy * Math.cos(a));
+			}
+		}
+	}
+	return { x, y };
+}
+
+/**
+ * The keys visible with the keyboard's current layout options, and what each is bound to.
+ *
+ * A definition draws an option's alternatives beside each other so they don't overlap; on the
+ * board they share one place. The chosen alternative is therefore moved so that its top-left
+ * corner lands on that of choice 0, the default.
+ */
 export function boardKeys(kle: unknown[], optionLabels: (string | string[])[] | undefined, optionsValue: number): BoardKey[] {
 	const choices = layoutChoices(optionLabels, optionsValue);
+	const all = deserialize(kle).filter((k) => !k.decal && k.labels[0]);
+	const groups = new Map<string, KleKey[]>(); // "option,choice" -> its keys
+	for (const k of all) {
+		const opt = k.labels[8];
+		if (opt) groups.set(opt, [...(groups.get(opt) ?? []), k]);
+	}
 	const out: BoardKey[] = [];
-	for (const k of deserialize(kle)) {
-		if (k.decal || !k.labels[0]) continue;
+	for (let k of all) {
 		const opt = k.labels[8];
 		if (opt) {
 			const [o, c] = opt.split(",").map(Number);
 			if (choices[o!] !== c) continue;
+			const base = groups.get(`${o},0`);
+			if (c !== 0 && base) {
+				const to = topLeft(base);
+				const from = topLeft(groups.get(opt)!);
+				const dx = to.x - from.x;
+				const dy = to.y - from.y;
+				k = { ...k, x: k.x + dx, y: k.y + dy, rx: k.rx + dx, ry: k.ry + dy };
+			}
 		}
-		const [a, b] = k.labels[0].split(",").map(Number);
+		const [a, b] = k.labels[0]!.split(",").map(Number);
 		if (k.labels[4] === "e") out.push({ ...k, kind: "encoder", index: a!, dir: b! });
 		else out.push({ ...k, kind: "key", row: a!, col: b! });
 	}
