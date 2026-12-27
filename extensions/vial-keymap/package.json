@@ -1,0 +1,63 @@
+{
+	"$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+	"name": "vial-keymap",
+	"title": "Vial Keymap",
+	"description": "Read the keymap from a Vial keyboard over USB and show it as a map of the board",
+	"categories": [
+		"Developer Tools"
+	],
+	"license": "MIT",
+	"platforms": [
+		"Linux"
+	],
+	"author": "mukheshpugal",
+	"icon": "extension_icon.png",
+	"commands": [
+		{
+			"name": "show-keymap",
+			"title": "Show Keymap",
+			"subtitle": "Vial",
+			"description": "Read the connected Vial keyboard and draw each layer",
+			"mode": "view"
+		}
+	],
+	"preferences": [
+		{
+			"name": "keyColours",
+			"type": "dropdown",
+			"title": "Key Colours",
+			"description": "Auto follows the light or dark appearance Vicinae reports",
+			"required": false,
+			"default": "auto",
+			"data": [
+				{
+					"title": "Auto",
+					"value": "auto"
+				},
+				{
+					"title": "Light",
+					"value": "light"
+				},
+				{
+					"title": "Dark",
+					"value": "dark"
+				}
+			]
+		}
+	],
+	"scripts": {
+		"build": "vici build",
+		"dev": "vici develop",
+		"typecheck": "tsc --noEmit",
+		"gen-keycodes": "node tools/gen-keycodes.mjs"
+	},
+	"dependencies": {
+		"@vicinae/api": "0.28.1",
+		"xz-decompress": "0.2.3"
+	},
+	"devDependencies": {
+		"@types/node": "24.19.5",
+		"hjson": "3.2.2",
+		"typescript": "5.9.2"
+	}
+}
