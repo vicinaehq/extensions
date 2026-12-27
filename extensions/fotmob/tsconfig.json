@@ -1,0 +1,8 @@
+{
+  "include": ["src/**/*", "vicinae-env.d.ts"],
+  "compilerOptions": {
+    "target": "es2022", "module": "commonjs", "moduleResolution": "node", "jsx": "react-jsx", "strict": true,
+    "esModuleInterop": true, "skipLibCheck": true, "forceConsistentCasingInFileNames": true, "noEmit": true,
+    "lib": ["es2022", "dom"]
+  }
+}
