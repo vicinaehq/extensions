@@ -220,7 +220,7 @@ export async function offerApi(): Promise<boolean> {
 }
 
 // For commands without a view: starts MDM and offers the API when either is missing.
-export async function ready<T>(work: () => Promise<T>): Promise<T | undefined> {
+export async function ready<T>(work: () => Promise<T>): Promise<T> {
   for (;;) {
     try {
       return await work();
@@ -229,7 +229,7 @@ export async function ready<T>(work: () => Promise<T>): Promise<T | undefined> {
       if (error.problem === "closed") {
         await showToast({ style: Toast.Style.Animated, title: "Starting Mister Download Manager" });
         await startMdm();
-      } else if (!(await offerApi())) return undefined;
+      } else if (!(await offerApi())) throw error;
     }
   }
 }
