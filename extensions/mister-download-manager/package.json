@@ -1,0 +1,124 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "mister-download-manager",
+  "title": "Mister Download Manager",
+  "description": "Add, watch and control downloads in Mister Download Manager (MDM)",
+  "icon": "extension_icon.png",
+  "author": "h1n054ur",
+  "license": "MIT",
+  "categories": [
+    "Productivity",
+    "Applications"
+  ],
+  "platforms": [
+    "Linux",
+    "macOS",
+    "Windows"
+  ],
+  "commands": [
+    {
+      "name": "downloads",
+      "title": "Downloads",
+      "description": "Every download with live progress, speed and time left",
+      "mode": "view"
+    },
+    {
+      "name": "add-download",
+      "title": "Add Download",
+      "description": "Add one or more links, and choose the folder, name, category and queue",
+      "mode": "view"
+    },
+    {
+      "name": "quick-download",
+      "title": "Quick Download",
+      "description": "Download the selected or copied link straight away",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "url",
+          "placeholder": "Link (empty: selected or copied)",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "queues",
+      "title": "Download Queues",
+      "description": "See, start and stop the download queues",
+      "mode": "view"
+    },
+    {
+      "name": "pause-all",
+      "title": "Pause All Downloads",
+      "description": "Pause every running download",
+      "mode": "no-view"
+    },
+    {
+      "name": "resume-all",
+      "title": "Resume All Downloads",
+      "description": "Resume every paused download",
+      "mode": "no-view"
+    },
+    {
+      "name": "download-status",
+      "title": "Download Status",
+      "description": "Shows running downloads and speed beside the command, and opens the list",
+      "mode": "no-view",
+      "interval": "30s"
+    }
+  ],
+  "tools": [
+    {
+      "name": "list-downloads",
+      "title": "List Downloads",
+      "description": "List the downloads in Mister Download Manager with their id, status, size, progress and speed"
+    },
+    {
+      "name": "add-download",
+      "title": "Add Download",
+      "description": "Add a link to Mister Download Manager and start it, or leave it waiting in the queue"
+    },
+    {
+      "name": "pause-downloads",
+      "title": "Pause Downloads",
+      "description": "Pause running downloads by id"
+    },
+    {
+      "name": "resume-downloads",
+      "title": "Resume Downloads",
+      "description": "Resume paused, waiting or failed downloads by id"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "appPath",
+      "title": "MDM Program",
+      "description": "Only if MDM is not found: the full path of the program or AppImage",
+      "type": "textfield",
+      "required": false,
+      "default": ""
+    },
+    {
+      "name": "dataFolder",
+      "title": "MDM Data Folder",
+      "description": "Only for a portable copy: the data folder beside the program",
+      "type": "textfield",
+      "required": false,
+      "default": ""
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.31.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "typescript": "^5.9.2"
+  }
+}
