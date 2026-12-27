@@ -1,0 +1,181 @@
+const solana = {
+  name: "Solana",
+  id: "solana:mainnet",
+  usdc: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+};
+const evm = [
+  {
+    name: "Base",
+    id: "evm:8453",
+    usdc: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  },
+  {
+    name: "Ethereum",
+    id: "evm:1",
+    usdc: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+  },
+  {
+    name: "Arbitrum",
+    id: "evm:42161",
+    usdc: "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+  },
+];
+const sol = "So11111111111111111111111111111111111111112";
+const endpoint = "https://www.bitpont.com/api/v1/mcp";
+
+function bridge(from: typeof solana, to: typeof solana) {
+  return {
+    title: `Bridge USDC · ${from.name} → ${to.name}`,
+    path: `/bridge/${from.name.toLowerCase()}/usdc/${to.name.toLowerCase()}/usdc/`,
+    sell: "USDC",
+    buy: "USDC",
+    from,
+    to,
+  };
+}
+
+export const routes = [
+  ...evm.flatMap((chain) => [bridge(solana, chain), bridge(chain, solana)]),
+  {
+    title: "Swap on Solana · USDC → SOL",
+    path: "/swap/usdc/sol/",
+    sell: "USDC",
+    buy: "SOL",
+  },
+  {
+    title: "Swap on Solana · SOL → USDC",
+    path: "/swap/sol/usdc/",
+    sell: "SOL",
+    buy: "USDC",
+  },
+];
+
+export type Route = (typeof routes)[number];
+
+export function parseAmount(text: string, token: string) {
+  const decimals = token === "SOL" ? 9 : 6;
+  const amount = text.trim();
+  if (!/^\d{1,12}(?:\.\d+)?$/.test(amount)) return;
+  const [whole, fraction = ""] = amount.split(".");
+  if (fraction.length > decimals) return;
+  const units = (whole + fraction.padEnd(decimals, "0")).replace(/^0+/, "");
+  if (units) return { units, amount: amount.replace(/^0+(?=\d)/, "") };
+}
+
+function format(units: unknown, decimals: number) {
+  if (typeof units !== "string" || !/^\d{1,78}$/.test(units))
+    throw Error("Invalid units");
+  const padded = units.padStart(decimals + 1, "0");
+  const fraction = padded.slice(-decimals).replace(/0+$/, "");
+  return padded.slice(0, -decimals) + (fraction ? "." + fraction : "");
+}
+
+export async function estimate(
+  route: Route,
+  amount: string,
+  signal: AbortSignal,
+) {
+  const input = parseAmount(amount, route.sell);
+  if (!input) throw Error("Invalid amount");
+  const swap = !("from" in route);
+  const from = route.sell === "SOL" ? sol : solana.usdc;
+  const to = route.buy === "SOL" ? sol : solana.usdc;
+  const args = swap
+    ? { network: "solana", from, to, amount: input.amount }
+    : {
+        sourceChain: route.from.id,
+        destinationChain: route.to.id,
+        from: route.from.usdc,
+        to: route.to.usdc,
+        amount: input.units,
+      };
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    signal,
+    redirect: "error",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: swap ? "bitpont_swapNetworkQuote" : "bitpont_bridgeQuote",
+        arguments: { ...args, slippageBps: 50 },
+      },
+    }),
+  });
+  if (!res.ok) throw Error("Service unavailable");
+  const result = (await res.json()).result;
+  const response = result?.structuredContent;
+  const data = response?.data;
+  if (result?.isError || response?.state !== "available" || !data)
+    throw Error("No quote");
+
+  // Never use a remote URL for navigation. Check the returned market against the selected pair.
+  const q = swap ? data.quote : data;
+  if (q?.submitted !== false || q.amount !== input.units || q.warning)
+    throw Error("Unconfirmed quote");
+  if (swap) {
+    if (
+      data.network !== "solana" ||
+      data.workspace !== route.path ||
+      q.inputMint !== from ||
+      q.outputMint !== to ||
+      q.slippageBps !== 50 ||
+      !q.feeReady
+    )
+      throw Error("Unexpected swap");
+  } else {
+    for (const [asset, chain] of [
+      [q.source, route.from],
+      [q.destination, route.to],
+    ] as const) {
+      const address = chain.id.startsWith("evm:")
+        ? asset?.address?.toLowerCase()
+        : asset?.address;
+      if (
+        address !== chain.usdc ||
+        asset.chainId !== chain.id ||
+        asset.decimals !== 6 ||
+        asset.symbol !== "USDC" ||
+        !asset.isVerified
+      )
+        throw Error("Unexpected bridge asset");
+    }
+    if (q.reviewUrl !== route.path) throw Error("Unexpected bridge");
+  }
+
+  const decimals = route.buy === "SOL" ? 9 : 6;
+  const output = format(q.outAmount, decimals);
+  const minimum = format(q.minOut, decimals);
+  if (BigInt(q.minOut) <= 0n || BigInt(q.minOut) > BigInt(q.outAmount))
+    throw Error("Invalid minimum");
+  const bps = q.fee?.bps;
+  if (!Number.isInteger(bps) || bps < 0 || bps > 10000)
+    throw Error("Unknown fee");
+  const extra = q.additionalSourceFee;
+  if (
+    extra &&
+    (swap ||
+      !("from" in route) ||
+      route.from.id === solana.id ||
+      extra.symbol !== "ETH" ||
+      extra.decimals !== 18)
+  )
+    throw Error("Unexpected source fee");
+  const now = Date.now();
+  // Solana estimates have no explicit expiry. Retire the display after 30 seconds in all cases.
+  const expires = swap ? now + 30000 : Math.min(now + 30000, q.expiresAt);
+  if (!Number.isFinite(expires) || expires <= now) throw Error("Quote expired");
+  return {
+    output,
+    minimum,
+    fee: `${bps / 100}%`,
+    extra: extra ? format(extra.amount, 18) + " ETH" : null,
+    expires,
+  };
+}
