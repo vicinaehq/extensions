@@ -1,0 +1,103 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "qbittorrent",
+  "title": "qBittorrent",
+  "description": "Watch and control torrents on several qBittorrent servers in one list",
+  "icon": "extension_icon.png",
+  "author": "h1n054ur",
+  "contributors": [
+    "pernielsentikaer"
+  ],
+  "license": "MIT",
+  "categories": [
+    "Productivity",
+    "Applications"
+  ],
+  "platforms": [
+    "Linux",
+    "macOS",
+    "Windows"
+  ],
+  "commands": [
+    {
+      "name": "torrents",
+      "title": "Torrents",
+      "description": "Torrents from every server with live progress, speed and time left",
+      "mode": "view"
+    },
+    {
+      "name": "add-torrent",
+      "title": "Add Torrent",
+      "description": "Add magnet links, web links or .torrent files to a server",
+      "mode": "view"
+    },
+    {
+      "name": "quick-add",
+      "title": "Quick Add Torrent",
+      "description": "Send the selected or copied magnet link to the last used server",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "link",
+          "placeholder": "Magnet link (empty: selected or copied)",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "statistics",
+      "title": "Torrent Statistics",
+      "description": "Overall speed with a graph, totals, ratio and free space, per server",
+      "mode": "view"
+    },
+    {
+      "name": "servers",
+      "title": "Manage Servers",
+      "description": "Add, edit, test, reorder and remove qBittorrent servers",
+      "mode": "view"
+    },
+    {
+      "name": "transfer-status",
+      "title": "Transfer Status",
+      "description": "Shows the combined speed beside the command, and opens the list",
+      "mode": "no-view",
+      "interval": "1m"
+    }
+  ],
+  "tools": [
+    {
+      "name": "list-torrents",
+      "title": "List Torrents",
+      "description": "List torrents on the configured qBittorrent servers with server, hash, name, state, progress and speed"
+    },
+    {
+      "name": "add-torrent",
+      "title": "Add Torrent",
+      "description": "Add a magnet link or torrent link to a qBittorrent server"
+    },
+    {
+      "name": "pause-torrents",
+      "title": "Pause Torrents",
+      "description": "Pause torrents on one server by hash"
+    },
+    {
+      "name": "resume-torrents",
+      "title": "Resume Torrents",
+      "description": "Resume torrents on one server by hash"
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.31.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "typescript": "^5.9.2"
+  }
+}
