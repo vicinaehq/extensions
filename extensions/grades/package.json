@@ -1,0 +1,94 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "grades",
+  "title": "Grades.com",
+  "description": "Search and summarize the reviews of your businesses, draft AI replies to copy and email review requests with your Grades.com account.",
+  "icon": "icon.png",
+  "author": "mikemelen",
+  "license": "MIT",
+  "platforms": [
+    "Linux"
+  ],
+  "categories": [
+    "Productivity",
+    "Communication"
+  ],
+  "keywords": [
+    "reviews",
+    "google reviews",
+    "review management",
+    "reputation",
+    "reply",
+    "review request",
+    "grades"
+  ],
+  "commands": [
+    {
+      "name": "search-reviews",
+      "title": "Search Reviews",
+      "subtitle": "Grades.com",
+      "description": "Search the reviews of your business by words, rating or whether they still need a reply.",
+      "mode": "view"
+    },
+    {
+      "name": "reviews-needing-reply",
+      "title": "Reviews Needing Reply",
+      "subtitle": "Grades.com",
+      "description": "List the reviews of your business that have no reply yet.",
+      "mode": "view"
+    },
+    {
+      "name": "draft-reply",
+      "title": "Draft Reply",
+      "subtitle": "Grades.com",
+      "description": "Pick a review and get an AI-drafted reply to copy or paste. Nothing is saved or posted.",
+      "mode": "view"
+    },
+    {
+      "name": "review-summary",
+      "title": "Review Summary",
+      "subtitle": "Grades.com",
+      "description": "Total reviews, average rating and counts per star and per review site for a period.",
+      "mode": "view"
+    },
+    {
+      "name": "send-review-request",
+      "title": "Send Review Request",
+      "subtitle": "Grades.com",
+      "description": "Email one customer a review request with your Grades.com campaign, after you confirm.",
+      "mode": "view"
+    },
+    {
+      "name": "search-businesses",
+      "title": "Search Businesses",
+      "subtitle": "Grades.com",
+      "description": "List the businesses your API key can reach and choose the one the other commands use.",
+      "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "apiKey",
+      "type": "password",
+      "required": true,
+      "title": "API Key",
+      "placeholder": "gk_live_...",
+      "description": "Your Grades.com secret API key. Create one at https://my.grades.com/connect with the scopes reviews:read, reviews:write and companies:read."
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test test"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.31.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.9.2",
+    "@types/react": "^19.2.17",
+    "typescript": "^5.9.2"
+  }
+}
