@@ -65,16 +65,18 @@ export default function Command() {
       return;
     }
     const email = values.email.trim();
+    // Guard before the dialog, so a second submit cannot open a second confirmation or send a second email.
+    sendingRef.current = true;
     const confirmed = await confirmAlert({
       title: "Send Review Request?",
       message: `Grades.com emails ${email} one review request from ${businessLabel(chosen)}, using the business's review request campaign.`,
       icon: Icon.Envelope,
       primaryAction: { title: "Send", style: Alert.ActionStyle.Default },
-    });
+    }).catch(() => false);
     if (!confirmed) {
+      sendingRef.current = false;
       return;
     }
-    sendingRef.current = true;
     setSending(true);
     const toast = await showToast({ style: Toast.Style.Animated, title: "Sending review request" });
     try {
