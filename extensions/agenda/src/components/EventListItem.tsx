@@ -2,7 +2,12 @@ import { Action, ActionPanel, Icon, List } from "@vicinae/api";
 import type { VEvent } from "node-ical";
 import { usePreferences } from "../hooks/usePreferences";
 import { getCalendarName } from "../lib/calendar";
-import { isAllDayEvent, getDisplayStart, getDisplayEnd } from "../lib/events";
+import {
+  isAllDayEvent,
+  getDescriptionText,
+  getDisplayStart,
+  getDisplayEnd,
+} from "../lib/events";
 import { Calendar } from "../lib/types";
 import { getSupportedUrls, urlHandlers } from "../lib/urls";
 
@@ -27,6 +32,8 @@ export function EventListItem({
   const isAllDay = isAllDayEvent(startDate, endDate);
   const displayStart = getDisplayStart(startDate, isAllDay, use24Hour);
   const displayEnd = getDisplayEnd(endDate, isAllDay, use24Hour);
+  const description = getDescriptionText(event.description);
+  const descriptionUrls = getSupportedUrls(description);
   const calendar = eventCalendarUrl
     ? calendars.find((cal) => cal.url === eventCalendarUrl)
     : undefined;
@@ -69,22 +76,21 @@ export function EventListItem({
               url={event.url}
             />
           )}
-          {event.description &&
-            getSupportedUrls(event.description).length > 0 && (
-              <ActionPanel.Section title="Links in Description">
-                {getSupportedUrls(event.description).map((url, index) => {
-                  const handler = urlHandlers.find((h) => h.pattern.test(url));
-                  return handler ? (
-                    <Action.OpenInBrowser
-                      key={index}
-                      icon={Icon.Link}
-                      title={handler.name}
-                      url={url}
-                    />
-                  ) : null;
-                })}
-              </ActionPanel.Section>
-            )}
+          {descriptionUrls.length > 0 && (
+            <ActionPanel.Section title="Links in Description">
+              {descriptionUrls.map((url, index) => {
+                const handler = urlHandlers.find((h) => h.pattern.test(url));
+                return handler ? (
+                  <Action.OpenInBrowser
+                    key={index}
+                    icon={Icon.Link}
+                    title={handler.name}
+                    url={url}
+                  />
+                ) : null;
+              })}
+            </ActionPanel.Section>
+          )}
           {event.location && (
             <ActionPanel.Section>
               <Action.CopyToClipboard
@@ -137,9 +143,7 @@ export function EventListItem({
             </List.Item.Detail.Metadata>
           }
           markdown={
-            event.description
-              ? `**Description**\n\n${event.description}`
-              : undefined
+            description ? `**Description**\n\n${description}` : undefined
           }
         />
       }

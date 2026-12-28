@@ -1,12 +1,31 @@
 import { describe, it, expect } from "vitest";
+import { getSupportedUrls } from "./urls";
 import {
   isAllDayEvent,
+  getDescriptionText,
   getDisplayStart,
   getDisplayEnd,
   getLocalDateString,
 } from "./events";
 
 describe("events", () => {
+  describe("getDescriptionText", () => {
+    it("preserves text and meeting links in parameterized descriptions", () => {
+      const url = "https://meet.google.com/abc-defg-hij";
+      const description = { params: { LANGUAGE: "en-US" }, val: `Join ${url}` };
+      const text = getDescriptionText(description);
+
+      expect(text).toBe(description.val);
+      expect(getSupportedUrls(text)).toEqual([url]);
+    });
+
+    it("keeps plain text and ignores missing or non-text values", () => {
+      expect(getDescriptionText("Meeting")).toBe("Meeting");
+      expect(getDescriptionText(undefined)).toBe("");
+      expect(getDescriptionText({ val: null })).toBe("");
+    });
+  });
+
   describe("isAllDayEvent", () => {
     describe("given an event spanning exactly 24 hours at midnight", () => {
       const start = new Date(2024, 0, 15, 0, 0, 0);

@@ -1,3 +1,11 @@
+// node-ical wraps descriptions with parameters such as LANGUAGE in { params, val }.
+export const getDescriptionText = (
+  description: string | { val: unknown } | undefined,
+): string => {
+  if (typeof description === "string") return description;
+  return typeof description?.val === "string" ? description.val : "";
+};
+
 export const isAllDayEvent = (start: Date, end: Date): boolean => {
   return (
     start.getHours() === 0 &&
