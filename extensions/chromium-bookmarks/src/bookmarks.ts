@@ -137,15 +137,25 @@ type BrowserBookmarks = {
 	profiles: ProfileBookmarks[];
 };
 
+// Chrome keeps bookmarks tied to the Google account in a separate file. Either file can be missing.
+const BOOKMARK_FILES = ["Bookmarks", "AccountBookmarks"];
+
 const getBrowserBookmarks = async (
 	browser: ChromiumBrowser,
 ): Promise<ProfileBookmarks[]> => {
 	const roots: ProfileBookmarks[] = [];
 
 	for (const profile of browser.profiles) {
-		const bk = path.join(profile, "Bookmarks");
-		if (await safeAccess(bk, fsp.constants.R_OK)) {
-			const bookmarks = await parseBookmarkFile(bk);
+		const bookmarks: Bookmark[] = [];
+
+		for (const file of BOOKMARK_FILES) {
+			const bk = path.join(profile, file);
+			if (await safeAccess(bk, fsp.constants.R_OK)) {
+				bookmarks.push(...(await parseBookmarkFile(bk)));
+			}
+		}
+
+		if (bookmarks.length > 0) {
 			roots.push({ profile, bookmarks });
 		}
 	}
@@ -256,10 +266,14 @@ export const flattenBookmarks = (
 	const flattenBookmark = (
 		bookmark: Bookmark,
 		arr: FlattenedBrowserBookmark[],
+		seen: Set<string>,
 		browser: ChromiumBrowser,
 		folder?: string,
 	) => {
 		if (bookmark.type === "url") {
+			// guids are only unique within a file, local and account bookmarks can share one
+			if (seen.has(bookmark.id)) return;
+			seen.add(bookmark.id);
 			arr.push({
 				id: `${browser.name}-${bookmark.id}`,
 				browser,
@@ -269,7 +283,7 @@ export const flattenBookmarks = (
 			});
 		} else if (bookmark.type === "folder") {
 			for (const b of bookmark.children) {
-				flattenBookmark(b, arr, browser, bookmark.name);
+				flattenBookmark(b, arr, seen, browser, bookmark.name);
 			}
 		}
 	};
@@ -277,8 +291,9 @@ export const flattenBookmarks = (
 	return roots.flatMap((root) =>
 		root.profiles.flatMap((p) => {
 			const bks = [] as FlattenedBrowserBookmark[];
+			const seen = new Set<string>();
 			for (const b of p.bookmarks) {
-				flattenBookmark(b, bks, root.browser);
+				flattenBookmark(b, bks, seen, root.browser);
 			}
 			return bks;
 		}),
