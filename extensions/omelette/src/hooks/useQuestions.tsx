@@ -1,4 +1,4 @@
-import { LocalStorage, showToast, Toast } from "@raycast/api";
+import { LocalStorage, showToast, Toast } from "@vicinae/api";
 import { useState, useCallback, useMemo } from "react";
 import { Question } from "../types/question";
 import { useMountEffect } from "./useMountEffect";

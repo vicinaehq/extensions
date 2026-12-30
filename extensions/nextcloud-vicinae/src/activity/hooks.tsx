@@ -1,17 +1,25 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { parseLinkHeader } from "@web3-storage/parse-link-header";
-import { XMLParser } from "fast-xml-parser";
+import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { getApiHeaders, getBaseUrl } from "../config";
+
+class ActivityLoadError extends Error {}
 
 export function useActivity() {
   const [data, setData] = useState<Activity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(false);
+  const [failure, setFailure] = useState<{ cursor: string | null; message: string } | null>(null);
+  const loading = useRef(false);
 
-  async function fetchPage(url: string, isNext: boolean) {
+  const fetchPage = useCallback(async (pageCursor: string | null) => {
+    if (loading.current) return;
+    loading.current = true;
+    setIsLoading(true);
+    setFailure(null);
+    const isNext = pageCursor !== null;
     try {
-      setIsLoading(true);
+      const url = pageCursor ?? `${getBaseUrl()}/ocs/v2.php/apps/activity/api/v2/activity?limit=200`;
       const response = await fetch(url, {
         method: "GET",
         headers: {
@@ -20,25 +28,34 @@ export function useActivity() {
         },
       });
 
-      const linkHeader = response.headers.get("Link");
-      const parsed = parseLinkHeader(linkHeader);
-      const nextUrl = parsed?.next?.url || null;
-
-      const result = await response.text();
-      if (!result) {
+      // Nextcloud uses 204 for an empty feed and 304 for the end of the list.
+      if (response.status === 204 || response.status === 304) {
         if (!isNext) setData([]);
-        setHasMore(false);
         setCursor(null);
         return;
       }
 
-      const parser = new XMLParser();
-      const dom = parser.parse(result) as any;
-      if (!("ocs" in dom)) throw new Error("Invalid response: " + result);
-      if (dom.ocs.meta.status === "failure") throw new Error(dom.ocs.meta.statuscode + ": " + dom.ocs.meta.message);
+      if (response.status === 401 || response.status === 403) {
+        throw new ActivityLoadError("Check your Nextcloud username and app password, then retry.");
+      }
+      if (response.status === 404) {
+        throw new ActivityLoadError("Check your Nextcloud hostname and that the Activity app is enabled.");
+      }
+      if (!response.ok) throw new ActivityLoadError("Nextcloud returned an error. Try again.");
 
-      const res = dom.ocs.data;
-      const elements = res.element ? (Array.isArray(res.element) ? res.element : [res.element]) : [];
+      const result = await response.text();
+      if (XMLValidator.validate(result) !== true) {
+        throw new ActivityLoadError("Nextcloud returned an invalid Activity response. Try again.");
+      }
+      const dom = new XMLParser().parse(result);
+      if (dom?.ocs?.meta?.status === "failure") {
+        throw new ActivityLoadError("Nextcloud rejected the Activity request. Check that the Activity app is enabled.");
+      }
+      const res = dom?.ocs?.data;
+      if (dom?.ocs?.meta?.status !== "ok" || (res !== "" && (!res || typeof res !== "object"))) {
+        throw new ActivityLoadError("Nextcloud returned an invalid Activity response. Try again.");
+      }
+      const elements = res?.element ? (Array.isArray(res.element) ? res.element : [res.element]) : [];
       const activities = elements.map((element: any) => {
         return {
           activityId: String(element.activity_id),
@@ -55,36 +72,40 @@ export function useActivity() {
         } as Activity;
       });
 
+      const nextUrl = parseLinkHeader(response.headers.get("Link"))?.next?.url || null;
       if (isNext) {
         setData((prev) => [...prev, ...activities]);
       } else {
         setData(activities);
       }
+      // Commit the page only after the response and its pagination were parsed.
       setCursor(nextUrl);
-      setHasMore(!!nextUrl);
     } catch (error) {
-      console.error("Activity error:", error);
+      setFailure({
+        cursor: pageCursor,
+        message: error instanceof ActivityLoadError ? error.message : "Check your connection to Nextcloud, then retry.",
+      });
     } finally {
+      loading.current = false;
       setIsLoading(false);
     }
-  }
-
-  useEffect(() => {
-    fetchPage(`${getBaseUrl()}/ocs/v2.php/apps/activity/api/v2/activity?limit=200`, false);
   }, []);
 
-  const onLoadMore = () => {
-    if (cursor && !isLoading) {
-      fetchPage(cursor, true);
-    }
-  };
+  useEffect(() => {
+    void fetchPage(null);
+  }, [fetchPage]);
 
   return {
     isLoading,
     activity: data,
+    error: failure && {
+      title: failure.cursor === null ? "Couldn't load Activity" : "Couldn't load more Activity",
+      message: failure.message,
+      retry: () => fetchPage(failure.cursor),
+    },
     pagination: {
-      hasMore,
-      onLoadMore,
+      hasMore: cursor !== null,
+      onLoadMore: () => cursor ? fetchPage(cursor) : undefined,
     },
   };
 }

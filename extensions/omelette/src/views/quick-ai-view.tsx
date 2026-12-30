@@ -9,7 +9,7 @@ import {
   Action,
   Form,
   useNavigation,
-} from "@raycast/api";
+} from "@vicinae/api";
 import { generateStreamedResponse } from "../api/openrouter";
 import { v4 as uuidv4 } from "uuid";
 import { Question } from "../types/question";

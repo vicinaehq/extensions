@@ -1,4 +1,4 @@
-import { LocalStorage, showToast, Toast } from "@raycast/api";
+import { LocalStorage, showToast, Toast } from "@vicinae/api";
 import { Conversation } from "../types/conversation";
 
 /**

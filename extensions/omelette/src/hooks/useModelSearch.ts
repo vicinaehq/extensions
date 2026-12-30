@@ -1,5 +1,7 @@
-import { getPreferenceValues } from "@raycast/api";
+import { getPreferenceValues, showToast, Toast } from "@vicinae/api";
 import { useState, useCallback, useRef } from "react";
+
+import { useMountEffect } from "./useMountEffect";
 
 interface OpenRouterModel {
   id: string;
@@ -17,10 +19,16 @@ export function useModelSearch() {
   const [isSearching, setIsSearching] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
+  useMountEffect(() => () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  });
+
   const searchModels = useCallback(async (query: string) => {
     // Cancel any in-flight request
     if (abortRef.current) {
       abortRef.current.abort();
+      abortRef.current = null;
     }
 
     if (!query || query.length < 2) {
@@ -42,10 +50,7 @@ export function useModelSearch() {
         signal: controller.signal,
       });
 
-      if (!response.ok) {
-        setSearchResults([]);
-        return;
-      }
+      if (!response.ok) throw new Error(`Model search returned HTTP ${response.status}`);
 
       const data = (await response.json()) as { data: OpenRouterModel[] };
       const lowerQuery = query.toLowerCase();
@@ -56,10 +61,15 @@ export function useModelSearch() {
         .slice(0, 30)
         .map((m) => ({ id: m.id, name: m.name }));
 
-      setSearchResults(filtered);
+      if (!controller.signal.aborted) setSearchResults(filtered);
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
+      if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
       setSearchResults([]);
+      void showToast({
+        style: Toast.Style.Failure,
+        title: "Could not search OpenRouter models",
+        message: "Check your connection and API key, then try again.",
+      }).catch(() => undefined);
     } finally {
       if (!controller.signal.aborted) {
         setIsSearching(false);

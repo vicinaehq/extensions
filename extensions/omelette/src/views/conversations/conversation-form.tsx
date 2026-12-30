@@ -1,11 +1,6 @@
-import { FormValidation, useForm } from "@raycast/utils";
 import { useConversations } from "../../hooks/useConversations";
 import { useState } from "react";
-import { Action, ActionPanel, Form, useNavigation } from "@raycast/api";
-
-interface ConversationFormValues {
-  title: string;
-}
+import { Action, ActionPanel, Form, useNavigation } from "@vicinae/api";
 
 interface ConversationFormProps {
   conversationId: string;
@@ -47,31 +42,29 @@ interface ConversationFormReadyProps {
 function ConversationFormReady({ conversation, updateConversation, pop }: ConversationFormReadyProps) {
   const [isLoading, setIsLoading] = useState(false);
 
-  const { handleSubmit, itemProps } = useForm<ConversationFormValues>({
-    initialValues: {
-      title: conversation?.title ?? "",
-    },
-    async onSubmit(values) {
-      setIsLoading(true);
-      try {
-        if (conversation) {
-          await updateConversation({
-            id: conversation.id,
-            createdAt: conversation.createdAt,
-            title: values.title,
-          });
-        }
-        pop();
-      } catch (error) {
-        console.error("Error updating conversation:", error);
-      } finally {
-        setIsLoading(false);
+  const [titleError, setTitleError] = useState<string>();
+
+  async function handleSubmit({ title }: Record<string, unknown>) {
+    if (typeof title !== "string" || !title.trim()) {
+      setTitleError("The title is required.");
+      return;
+    }
+    setIsLoading(true);
+    try {
+      if (conversation) {
+        await updateConversation({
+          id: conversation.id,
+          createdAt: conversation.createdAt,
+          title,
+        });
       }
-    },
-    validation: {
-      title: FormValidation.Required,
-    },
-  });
+      pop();
+    } catch (error) {
+      console.error("Error updating conversation:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  }
 
   return (
     <Form
@@ -82,7 +75,14 @@ function ConversationFormReady({ conversation, updateConversation, pop }: Conver
       }
       isLoading={isLoading}
     >
-      <Form.TextField title="Title" placeholder="Enter conversation title" {...itemProps.title} />
+      <Form.TextField
+        id="title"
+        title="Title"
+        placeholder="Enter conversation title"
+        defaultValue={conversation?.title ?? ""}
+        error={titleError}
+        onChange={() => setTitleError(undefined)}
+      />
     </Form>
   );
 }

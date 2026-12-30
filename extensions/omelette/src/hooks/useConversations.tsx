@@ -1,4 +1,4 @@
-import { LocalStorage, showToast, Toast } from "@raycast/api";
+import { LocalStorage, showToast, Toast } from "@vicinae/api";
 // eslint-disable-next-line no-restricted-imports
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Conversation } from "../types/conversation";

@@ -5,7 +5,7 @@ import { type Activity, useActivity } from "./hooks";
 import { getIcon } from "./utils";
 
 export function Activity() {
-  const { activity, isLoading, pagination } = useActivity();
+  const { activity, error, isLoading, pagination } = useActivity();
 
   return (
     <List isLoading={isLoading}>
@@ -13,7 +13,19 @@ export function Activity() {
         {activity.map((result) => (
           <Item key={result.activityId + result.datetime} item={result} />
         ))}
-        {pagination.hasMore && (
+        {error && (
+          <List.Item
+            title={error.title}
+            subtitle={error.message}
+            icon={Icon.Exclamationmark}
+            actions={
+              <ActionPanel>
+                <Action title="Retry" onAction={error.retry} icon={Icon.ArrowClockwise} />
+              </ActionPanel>
+            }
+          />
+        )}
+        {!error && !isLoading && pagination.hasMore && (
           <List.Item
             title="Load more activities..."
             icon={Icon.ArrowDown}

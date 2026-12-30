@@ -1,6 +1,6 @@
 // Documentation: https://openrouter.ai/docs
 
-import { getPreferenceValues } from "@raycast/api";
+import { getPreferenceValues } from "@vicinae/api";
 import { NonStreamedToken, StreamedToken } from "../types/ai";
 import { Question } from "../types/question";
 
