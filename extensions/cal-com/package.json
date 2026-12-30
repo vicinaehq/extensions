@@ -1,0 +1,249 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "author": "h1n054ur",
+  "license": "MIT",
+  "icon": "extension_icon.png",
+  "categories": [
+    "Productivity",
+    "Applications"
+  ],
+  "platforms": [
+    "Linux",
+    "macOS",
+    "Windows"
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.31.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "typescript": "^5.9.2"
+  },
+  "name": "cal-com",
+  "title": "Cal.com",
+  "description": "Share booking links, join calls and manage schedules and time off across Cal.com accounts.",
+  "commands": [
+    {
+      "name": "share",
+      "title": "Share Meeting Link",
+      "description": "Copy, paste or open an event link and make one-time links.",
+      "mode": "view"
+    },
+    {
+      "name": "bookings",
+      "title": "View Bookings",
+      "description": "Join calls and manage upcoming, pending, past and cancelled bookings.",
+      "mode": "view"
+    },
+    {
+      "name": "availability",
+      "title": "View Availability",
+      "description": "Edit weekly hours, date overrides and the default schedule.",
+      "mode": "view"
+    },
+    {
+      "name": "out-of-office",
+      "title": "Out of Office",
+      "description": "Manage absences and redirects.",
+      "mode": "view"
+    },
+    {
+      "name": "create-out-of-office",
+      "title": "Create Out of Office",
+      "description": "Set time off in your account time zone.",
+      "mode": "view"
+    },
+    {
+      "name": "quick",
+      "title": "Quick Availability",
+      "description": "Copy free times for an event in two time zones.",
+      "mode": "view"
+    },
+    {
+      "name": "accounts",
+      "title": "Accounts",
+      "description": "Add, test or switch Cal.com accounts.",
+      "mode": "view"
+    },
+    {
+      "name": "next",
+      "title": "Next Meeting",
+      "description": "See the next confirmed booking and join its call.",
+      "mode": "no-view",
+      "interval": "1m"
+    }
+  ],
+  "tools": [
+    {
+      "name": "get-me",
+      "title": "Get My Profile",
+      "description": "Get the active Cal.com profile and accountId required for changes."
+    },
+    {
+      "name": "update-me",
+      "title": "Update My Profile",
+      "description": "Update the authenticated user's profile (name, username, bio, timezone, week start, time format, locale). Get accountId from get-me first."
+    },
+    {
+      "name": "get-event-types",
+      "title": "List Event Types",
+      "description": "List event types (booking links) for a user. Each event type has a numeric id, slug, title, lengthInMinutes, locations, and bookingUrl."
+    },
+    {
+      "name": "get-event-type",
+      "title": "Get Event Type",
+      "description": "Get a single event type by numeric id."
+    },
+    {
+      "name": "create-event-type",
+      "title": "Create Event Type",
+      "description": "Create a new event type (booking link). Requires title and lengthInMinutes. Get accountId from get-me first."
+    },
+    {
+      "name": "update-event-type",
+      "title": "Update Event Type",
+      "description": "Update fields on an event type by id. Get accountId from get-me first."
+    },
+    {
+      "name": "delete-event-type",
+      "title": "Delete Event Type",
+      "description": "Permanently delete an event type. Get accountId from get-me first."
+    },
+    {
+      "name": "get-bookings",
+      "title": "List Bookings",
+      "description": "List bookings with filters. Pass the next cursor to read another page."
+    },
+    {
+      "name": "get-booking",
+      "title": "Get Booking",
+      "description": "Get a single booking by uid (look up via get-bookings if unknown)."
+    },
+    {
+      "name": "create-booking",
+      "title": "Create Booking",
+      "description": "Create a booking on an event type. Requires eventTypeId, start (ISO 8601), and the attendee's name, email, and IANA timezone. Get accountId from get-me first."
+    },
+    {
+      "name": "reschedule-booking",
+      "title": "Reschedule Booking",
+      "description": "Reschedule a booking to a new ISO 8601 start time. Get accountId from get-me first."
+    },
+    {
+      "name": "cancel-booking",
+      "title": "Cancel Booking",
+      "description": "Cancel a booking by uid with a reason shared with attendees. Get accountId from get-me first."
+    },
+    {
+      "name": "confirm-booking",
+      "title": "Confirm Booking",
+      "description": "Confirm a pending booking that requires manual confirmation. Get accountId from get-me first."
+    },
+    {
+      "name": "mark-booking-absent",
+      "title": "Mark Booking No-Show",
+      "description": "Mark a booking (or specific attendees/host) as no-show. Get accountId from get-me first."
+    },
+    {
+      "name": "get-booking-attendees",
+      "title": "List Booking Attendees",
+      "description": "Get all attendees for a booking by uid."
+    },
+    {
+      "name": "add-booking-attendee",
+      "title": "Add Booking Attendee",
+      "description": "Add an attendee (name, email, IANA timezone) to an existing booking. Get accountId from get-me first."
+    },
+    {
+      "name": "get-booking-attendee",
+      "title": "Get Booking Attendee",
+      "description": "Get a specific attendee by id within a booking."
+    },
+    {
+      "name": "get-schedules",
+      "title": "List Schedules",
+      "description": "List all availability schedules. Each schedule has a name, timezone, isDefault flag, weekly availability rules, and date overrides."
+    },
+    {
+      "name": "get-schedule",
+      "title": "Get Schedule",
+      "description": "Get a single availability schedule by id."
+    },
+    {
+      "name": "get-default-schedule",
+      "title": "Get Default Schedule",
+      "description": "Get the user's default availability schedule."
+    },
+    {
+      "name": "create-schedule",
+      "title": "Create Schedule",
+      "description": "Create a new availability schedule (name, IANA timezone, optional weekly availability + overrides). Get accountId from get-me first."
+    },
+    {
+      "name": "update-schedule",
+      "title": "Update Schedule",
+      "description": "Update fields on a schedule (name, timeZone, isDefault, availability, overrides). Get accountId from get-me first."
+    },
+    {
+      "name": "delete-schedule",
+      "title": "Delete Schedule",
+      "description": "Permanently delete a schedule. Get accountId from get-me first."
+    },
+    {
+      "name": "get-availability",
+      "title": "Get Available Slots",
+      "description": "Get available time slots for an event type within a window. Requires eventTypeId, start, end (ISO 8601). Optional duration, timeZone (IANA), username."
+    },
+    {
+      "name": "get-busy-times",
+      "title": "Get Busy Times",
+      "description": "Get busy intervals across the user's connected calendars within an ISO 8601 window."
+    },
+    {
+      "name": "get-conferencing-apps",
+      "title": "List Conferencing Apps",
+      "description": "List connected conferencing apps (Zoom, Google Meet, etc.)."
+    },
+    {
+      "name": "calculate-routing-form-slots",
+      "title": "Calculate Routing Form Slots",
+      "description": "Calculate available slots based on a routing form response. Requires routingFormId, response (field-id → value map), start, end. Get accountId from get-me first."
+    },
+    {
+      "name": "get-org-memberships",
+      "title": "List Organization Memberships",
+      "description": "List memberships for an organization (requires admin/owner role)."
+    },
+    {
+      "name": "create-org-membership",
+      "title": "Create Organization Membership",
+      "description": "Add a user to an organization with a role (OWNER/ADMIN/MEMBER). Get accountId from get-me first."
+    },
+    {
+      "name": "get-org-membership",
+      "title": "Get Organization Membership",
+      "description": "Get a single organization membership by id."
+    },
+    {
+      "name": "delete-org-membership",
+      "title": "Remove Organization Membership",
+      "description": "Remove a user from an organization. Get accountId from get-me first."
+    },
+    {
+      "name": "get-org-routing-forms",
+      "title": "List Organization Routing Forms",
+      "description": "List routing forms for an organization."
+    },
+    {
+      "name": "get-org-routing-form-responses",
+      "title": "Get Routing Form Responses",
+      "description": "Get responses submitted to an organization's routing form."
+    }
+  ]
+}
