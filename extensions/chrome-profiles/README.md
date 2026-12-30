@@ -8,8 +8,16 @@ Requires `google-chrome-stable` in `PATH`. Profiles are read from `~/.config/goo
 
 ## Keyboard shortcut
 
-Bind this deeplink to open the profile list directly, for example in Hyprland:
+Bind the deeplink to open the profile list directly.
+
+Hyprland:
+
+```lua
+hl.bind("ALT + B", hl.dsp.exec_cmd("vicinae vicinae://launch/@coffebar/store.vicinae.chrome-profiles/open-profile?toggle=true"))
+```
+
+i3:
 
 ```
-bind = ALT, B, exec, vicinae "vicinae://launch/@coffebar/store.vicinae.chrome-profiles/open-profile?toggle=true"
+bindsym Mod1+b exec --no-startup-id vicinae vicinae://launch/@coffebar/store.vicinae.chrome-profiles/open-profile?toggle=true
 ```
