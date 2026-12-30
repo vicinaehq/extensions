@@ -1,10 +1,19 @@
 # Chrome Profiles for Vicinae
 
-Lists your Google Chrome profiles, most recently used first, and opens a new window in the selected one.
-Search matches both the profile name and the name of the Google account signed in to it.
+Lists your Google Chrome and Chromium profiles, most recently used first, and opens a new window in the
+selected one. Search matches both the profile name and the name of the Google account signed in to it.
 
-Requires `google-chrome-stable` in `PATH`. Profiles are read from `~/.config/google-chrome/Local State`
-(`$XDG_CONFIG_HOME` is respected).
+## Supported browsers
+
+Chrome (Stable, Beta, Dev and Canary) and Chromium, on Linux, macOS and Windows. Only installed browsers
+are listed:
+
+- **Linux**: the browser's command, such as `google-chrome-stable` or `chromium`, must be in `PATH`.
+  Flatpak and Snap browsers that keep their data outside `~/.config` are not supported.
+- **macOS**: the app must be in `/Applications` or `~/Applications`.
+- **Windows**: the browser must be in its default install location.
+
+Profiles are read from the browser's default data directory.
 
 ## Keyboard shortcut
 

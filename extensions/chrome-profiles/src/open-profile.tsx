@@ -9,9 +9,9 @@ function errorMessage(error: unknown): string {
 async function open(profile: ChromeProfile) {
   await closeMainWindow({ clearRootSearch: true, popToRootType: PopToRootType.Immediate });
   try {
-    await openProfile(profile.directory);
+    await openProfile(profile);
   } catch (error) {
-    await showHUD(`Could not open Chrome profile ${profile.name}: ${errorMessage(error)}`);
+    await showHUD(`Could not open ${profile.browser.name} profile ${profile.name}: ${errorMessage(error)}`);
   }
 }
 
@@ -28,16 +28,17 @@ export default function OpenProfile() {
       <List.EmptyView
         icon={error ? Icon.Warning : Icon.Person}
         title={error ? "Could not read Chrome profiles" : "No Chrome profiles found"}
-        description={error}
+        description={error ?? "Install Google Chrome or Chromium and start it once."}
       />
       {profiles?.map((profile) => (
         <List.Item
-          key={profile.directory}
-          id={profile.directory}
+          key={`${profile.browser.name}/${profile.directory}`}
+          id={`${profile.browser.name}/${profile.directory}`}
           title={profile.name}
           subtitle={profile.accountName}
           keywords={[profile.accountName]}
           icon={Icon.Person}
+          accessories={[{ text: profile.browser.name }]}
           actions={
             <ActionPanel>
               <Action title="Open Profile" icon={Icon.Globe01} onAction={() => open(profile)} />

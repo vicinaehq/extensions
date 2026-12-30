@@ -3,26 +3,27 @@
   "name": "chrome-profiles",
   "version": "0.1.0",
   "title": "Chrome Profiles",
-  "description": "Open Google Chrome in a specific profile, found by name",
+  "description": "Open Google Chrome or Chromium in a specific profile, found by name",
   "categories": ["Web"],
-  "keywords": ["chrome", "browser", "profile"],
+  "keywords": ["chrome", "chromium", "browser", "profile"],
   "license": "MIT",
   "author": "coffebar",
   "icon": "extension_icon.png",
-  "platforms": ["Linux"],
+  "platforms": ["Linux", "macOS", "Windows"],
   "commands": [
     {
       "name": "open-profile",
       "title": "Open Chrome Profile",
-      "description": "List Google Chrome profiles and open a window in the selected one",
-      "keywords": ["chrome", "browser", "profile"],
+      "description": "List Google Chrome and Chromium profiles and open a window in the selected one",
+      "keywords": ["chrome", "chromium", "browser", "profile"],
       "mode": "view"
     }
   ],
   "scripts": {
     "dev": "vici develop",
     "build": "vici build",
-    "lint": "vici lint"
+    "lint": "vici lint",
+    "test": "node --test test/profiles.test.mjs"
   },
   "dependencies": {
     "@vicinae/api": "0.28.1"
