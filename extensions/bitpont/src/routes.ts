@@ -90,6 +90,7 @@ export async function estimate(
         amount: input.units,
       };
 
+  const started = Date.now();
   const res = await fetch(endpoint, {
     method: "POST",
     signal,
@@ -126,7 +127,7 @@ export async function estimate(
       q.inputMint !== from ||
       q.outputMint !== to ||
       q.slippageBps !== 50 ||
-      !q.feeReady
+      q.feeReady !== true
     )
       throw Error("Unexpected swap");
   } else {
@@ -142,11 +143,12 @@ export async function estimate(
         asset.chainId !== chain.id ||
         asset.decimals !== 6 ||
         asset.symbol !== "USDC" ||
-        !asset.isVerified
+        asset.isVerified !== true
       )
         throw Error("Unexpected bridge asset");
     }
-    if (q.reviewUrl !== route.path) throw Error("Unexpected bridge");
+    if (q.reviewUrl !== route.path || q.executable !== false)
+      throw Error("Unexpected bridge");
   }
 
   const decimals = route.buy === "SOL" ? 9 : 6;
@@ -155,8 +157,37 @@ export async function estimate(
   if (BigInt(q.minOut) <= 0n || BigInt(q.minOut) > BigInt(q.outAmount))
     throw Error("Invalid minimum");
   const bps = q.fee?.bps;
-  if (!Number.isInteger(bps) || bps < 0 || bps > 10000)
+  if (!Number.isInteger(bps) || bps < 0 || bps >= 10000)
     throw Error("Unknown fee");
+  const side = swap ? q.fee.side : "input";
+  if (swap) {
+    if (
+      (side !== "input" && side !== "output") ||
+      q.fee.mint !== (side === "input" ? from : to)
+    )
+      throw Error("Unexpected swap fee asset");
+  } else if (
+    q.fee.state !== "quoted" ||
+    q.fee.basis !== "source-input" ||
+    q.fee.chainId !== route.from.id ||
+    (route.from.id === solana.id
+      ? q.fee.sourceAsset
+      : q.fee.sourceAsset?.toLowerCase()) !== route.from.usdc
+  ) {
+    throw Error("Unexpected bridge fee asset");
+  }
+  const token = side === "input" ? route.sell : route.buy;
+  const units = swap ? q.fee.amount : q.fee.expectedBaseUnits;
+  const cost = format(units, token === "SOL" ? 9 : 6);
+  if (side === "input") {
+    if (BigInt(units) !== (BigInt(input.units) * BigInt(bps)) / 10000n)
+      throw Error("Inconsistent input fee");
+  } else {
+    // The quoted output is net of the fee. Allow one base unit of rounding.
+    const expected = (BigInt(q.outAmount) * BigInt(bps)) / BigInt(10000 - bps);
+    const delta = BigInt(units) - expected;
+    if (delta < -1n || delta > 1n) throw Error("Inconsistent output fee");
+  }
   const extra = q.additionalSourceFee;
   if (
     extra &&
@@ -167,14 +198,22 @@ export async function estimate(
       extra.decimals !== 18)
   )
     throw Error("Unexpected source fee");
+  // Use the server's validity interval. Request time can only shorten it.
+  const served = response.servedAt;
+  if (!Number.isSafeInteger(served) || served <= 0) throw Error("Invalid time");
+  let expires = started + 30000;
+  if (!swap && q.expiresAt == null) throw Error("Missing bridge expiry");
+  for (const deadline of [q.expiresAt, response.expiresAt]) {
+    if (deadline == null) continue;
+    if (!Number.isSafeInteger(deadline)) throw Error("Invalid expiry");
+    expires = Math.min(expires, started + (deadline - served));
+  }
   const now = Date.now();
-  // Solana estimates have no explicit expiry. Retire the display after 30 seconds in all cases.
-  const expires = swap ? now + 30000 : Math.min(now + 30000, q.expiresAt);
-  if (!Number.isFinite(expires) || expires <= now) throw Error("Quote expired");
+  if (now < started || expires <= now) throw Error("Quote expired");
   return {
     output,
     minimum,
-    fee: `${bps / 100}%`,
+    fee: `${cost} ${token} (${bps / 100}% of ${side})`,
     extra: extra ? format(extra.amount, 18) + " ETH" : null,
     expires,
   };

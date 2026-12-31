@@ -5,6 +5,8 @@ Run **Preview Swap or Bridge**. Choose a route, enter a positive amount in the a
 - Swap SOL and USDC on Solana in either direction.
 - Bridge USDC between Solana and Base, Ethereum or Arbitrum in either direction.
 
+The preview shows the included fee amount, token and whether it comes from the input or output. A separate source fee can be in ETH even when both sides of the bridge use USDC. The preview subtracts request time from the server's validity window.
+
 **Review Route on Bitpont** opens the selected pair in your browser. Enter the amount again and check the new quote, receiving network, address and fees. Network gas is outside the preview. Bitpont can earn a fee on eligible transactions. [How fees work](https://www.bitpont.com/fees/)
 
 ## Data and limits

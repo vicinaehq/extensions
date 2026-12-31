@@ -39,9 +39,17 @@ function fixture() {
     outAmount: "24585010",
     minOut: "24500000",
     submitted: false,
+    executable: false,
     expiresAt: Date.now() + 12000,
     reviewUrl: base.path,
-    fee: { bps: 40 },
+    fee: {
+      state: "quoted",
+      basis: "source-input",
+      chainId: base.from.id,
+      sourceAsset: base.from.usdc,
+      expectedBaseUnits: "100000",
+      bps: 40,
+    },
     additionalSourceFee: {
       symbol: "ETH",
       decimals: 18,
@@ -49,10 +57,10 @@ function fixture() {
     },
   };
 }
-function stub(t, data) {
+function stub(t, data, servedAt = Date.now()) {
   return t.mock.method(globalThis, "fetch", async () =>
     Response.json({
-      result: { structuredContent: { state: "available", data } },
+      result: { structuredContent: { state: "available", data, servedAt } },
     }),
   );
 }
@@ -63,7 +71,7 @@ test("bridges use base units and keep the additional source fee separate", async
   assert.equal(p.output, "24.58501");
   assert.equal(p.minimum, "24.5");
   assert.equal(p.extra, "0.001 ETH");
-  assert.equal(p.fee, "0.4%");
+  assert.equal(p.fee, "0.1 USDC (0.4% of input)");
   const [url, opts] = fetch.mock.calls[0].arguments;
   assert.equal(url, "https://www.bitpont.com/api/v1/mcp");
   assert.equal(opts.redirect, "error");
@@ -73,9 +81,9 @@ test("bridges use base units and keep the additional source fee separate", async
   assert.equal(call.arguments.to, base.to.usdc);
 });
 
-test("Solana swaps send display units, with no wallet or transaction request", async (t) => {
+function swapFixture() {
   const mint = "So11111111111111111111111111111111111111112";
-  const fetch = stub(t, {
+  return {
     network: "solana",
     workspace: swap.path,
     quote: {
@@ -84,15 +92,22 @@ test("Solana swaps send display units, with no wallet or transaction request", a
       inputMint: base.to.usdc,
       outputMint: mint,
       feeReady: true,
-      fee: { bps: 40 },
+      fee: { bps: 40, side: "output", mint, amount: "1646586" },
       slippageBps: 50,
       outAmount: "410000000",
       minOut: "400000000",
     },
-  });
+  };
+}
+
+test("Solana swaps send display units, with no wallet or transaction request", async (t) => {
+  const data = swapFixture();
+  const mint = data.quote.outputMint;
+  const fetch = stub(t, data);
   const p = await estimate(swap, "25", new AbortController().signal);
   assert.equal(p.output, "0.41");
   assert.equal(p.minimum, "0.4");
+  assert.equal(p.fee, "0.001646586 SOL (0.4% of output)");
   assert.equal(p.extra, null);
   assert.deepEqual(JSON.parse(fetch.mock.calls[0].arguments[1].body).params, {
     name: "bitpont_swapNetworkQuote",
@@ -106,7 +121,52 @@ test("Solana swaps send display units, with no wallet or transaction request", a
   });
 });
 
+test("input fees use the source mint and six USDC decimals", async (t) => {
+  const data = swapFixture();
+  data.quote.fee = { side: "input", bps: 40, mint: base.to.usdc, amount: "100000" };
+  stub(t, data);
+  const q = await estimate(swap, "25", new AbortController().signal);
+  assert.equal(q.fee, "0.1 USDC (0.4% of input)");
+});
+
+for (const fee of [
+  { side: "unknown" },
+  { mint: base.to.usdc },
+  { amount: "1646588" },
+]) {
+  test("rejects inconsistent swap fee " + JSON.stringify(fee), async (t) => {
+    const data = swapFixture();
+    Object.assign(data.quote.fee, fee);
+    stub(t, data);
+    await assert.rejects(estimate(swap, "25", new AbortController().signal));
+  });
+}
+
+test("a slow local clock cannot extend the bridge validity window", async (t) => {
+  const servedAt = Date.now() + 120000;
+  stub(t, { ...fixture(), expiresAt: servedAt + 6000 }, servedAt);
+  const quote = await estimate(base, "25", new AbortController().signal);
+  assert.ok(quote.expires <= Date.now() + 6000);
+});
+
+test("a locally fast clock still allows a current server quote", async (t) => {
+  const servedAt = Date.now() - 120000;
+  stub(t, { ...fixture(), expiresAt: servedAt + 12000 }, servedAt);
+  const quote = await estimate(base, "25", new AbortController().signal);
+  assert.ok(quote.expires > Date.now());
+});
+
+test("an expired server quote cannot appear current on a slow clock", async (t) => {
+  const servedAt = Date.now() + 120000;
+  stub(t, { ...fixture(), expiresAt: servedAt - 1 }, servedAt);
+  await assert.rejects(estimate(base, "25", new AbortController().signal));
+});
+
 for (const [name, change] of Object.entries({
+  "wrong fee asset": (q) => (q.fee.sourceAsset = base.to.usdc),
+  "wrong input fee": (q) => (q.fee.expectedBaseUnits = "99999"),
+  "fee on another chain": (q) => (q.fee.chainId = "evm:1"),
+  "unexpected execution": (q) => (q.executable = true),
   "unexpected network": (q) => (q.destination.chainId = "evm:1"),
   "wrong mint": (q) => (q.destination.address = base.from.usdc),
   "unverified token": (q) => (q.source.isVerified = false),
