@@ -77,17 +77,21 @@ export async function estimate(
 ) {
   const input = parseAmount(amount, route.sell);
   if (!input) throw Error("Invalid amount");
+  const { amount: displayAmount, units: baseUnits } = input;
   const swap = !("from" in route);
   const from = route.sell === "SOL" ? sol : solana.usdc;
   const to = route.buy === "SOL" ? sol : solana.usdc;
+  // swapNetworkQuote accepts display units but returns quote.amount in base
+  // units (25 USDC -> "25000000", 0.5 SOL -> "500000000"). Bridge uses
+  // base units both ways. See the captured MCP cases in routes.test.mjs.
   const args = swap
-    ? { network: "solana", from, to, amount: input.amount }
+    ? { network: "solana", from, to, amount: displayAmount }
     : {
         sourceChain: route.from.id,
         destinationChain: route.to.id,
         from: route.from.usdc,
         to: route.to.usdc,
-        amount: input.units,
+        amount: baseUnits,
       };
 
   const started = Date.now();
@@ -118,7 +122,7 @@ export async function estimate(
 
   // Never use a remote URL for navigation. Check the returned market against the selected pair.
   const q = swap ? data.quote : data;
-  if (q?.submitted !== false || q.amount !== input.units || q.warning)
+  if (q?.submitted !== false || q.amount !== baseUnits || q.warning)
     throw Error("Unconfirmed quote");
   if (swap) {
     if (
@@ -180,7 +184,7 @@ export async function estimate(
   const units = swap ? q.fee.amount : q.fee.expectedBaseUnits;
   const cost = format(units, token === "SOL" ? 9 : 6);
   if (side === "input") {
-    if (BigInt(units) !== (BigInt(input.units) * BigInt(bps)) / 10000n)
+    if (BigInt(units) !== (BigInt(baseUnits) * BigInt(bps)) / 10000n)
       throw Error("Inconsistent input fee");
   } else {
     // The quoted output is net of the fee. Allow one base unit of rounding.

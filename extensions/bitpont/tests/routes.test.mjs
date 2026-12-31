@@ -121,6 +121,32 @@ test("Solana swaps send display units, with no wallet or transaction request", a
   });
 });
 
+// Projected bitpont_swapNetworkQuote responses from 2026-12-31 03:36 UTC.
+// The request and response deliberately use different amount units.
+for (const [path, sent, returned, outAmount, minOut, cost] of [
+  ["/swap/usdc/sol/", "25", "25000000", "406765081", "404731256", "1633594"],
+  ["/swap/sol/usdc/", "0.5", "500000000", "30483081", "30330666", "122422"],
+]) {
+  test(`${path} sends ${sent} and matches ${returned} base units`, async (t) => {
+    const route = routes.find((r) => r.path === path);
+    const data = swapFixture();
+    const q = data.quote;
+    data.workspace = path;
+    if (route.sell === "SOL")
+      [q.inputMint, q.outputMint] = [q.outputMint, q.inputMint];
+    Object.assign(q, { amount: returned, outAmount, minOut });
+    q.fee = { ...q.fee, mint: q.outputMint, amount: cost };
+    const fetch = stub(t, data);
+    const run = () => estimate(route, sent, new AbortController().signal);
+    await run();
+    const call = JSON.parse(fetch.mock.calls[0].arguments[1].body).params;
+    assert.equal(call.name, "bitpont_swapNetworkQuote");
+    assert.equal(call.arguments.amount, sent);
+    q.amount = sent;
+    await assert.rejects(run(), /Unconfirmed quote/);
+  });
+}
+
 test("input fees use the source mint and six USDC decimals", async (t) => {
   const data = swapFixture();
   data.quote.fee = { side: "input", bps: 40, mint: base.to.usdc, amount: "100000" };
