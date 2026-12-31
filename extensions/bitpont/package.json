@@ -1,0 +1,43 @@
+{
+  "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+  "name": "bitpont",
+  "title": "Bitpont",
+  "description": "Preview a Solana swap or a USDC bridge, check costs and open the matching route on Bitpont for review.",
+  "categories": [
+    "Finance"
+  ],
+  "license": "MIT",
+  "author": "viorelbrisc",
+  "icon": "bitpont.png",
+  "commands": [
+    {
+      "name": "quote",
+      "title": "Preview Swap or Bridge",
+      "description": "Get a read-only estimate for a Solana swap or a USDC transfer across Solana, Base, Ethereum and Arbitrum.",
+      "keywords": [
+        "usdc",
+        "sol",
+        "ethereum",
+        "arbitrum",
+        "base",
+        "crypto",
+        "bitpont"
+      ],
+      "mode": "view"
+    }
+  ],
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@vicinae/api": "^0.31.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.0",
+    "typescript": "^5.9.3"
+  }
+}
