@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import net from "node:net";
 import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import ignore from "ignore";
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 // Lets clients detect a daemon left running from an older build.
@@ -40,6 +41,29 @@ let lastError = null;
 // The Vicinae server and extension manager processes that last configured us.
 // When either exits, so do we, so the index never outlives Vicinae.
 let ownerPids = [];
+// fff has no exclude option, so the user's ignore file (gitignore syntax,
+// matched against root-relative paths) filters results here instead.
+let excludes = null;
+let ignoreError = null;
+
+// Re-read on every configure, so edits apply the next time a command opens
+// without rebuilding the index.
+function loadIgnoreFile(path) {
+	excludes = null;
+	ignoreError = null;
+	if (!path) return;
+	try {
+		excludes = ignore().add(readFileSync(path, "utf8"));
+	} catch (e) {
+		ignoreError = `${path}: ${e instanceof Error ? e.message : String(e)}`;
+		log("ignore file", ignoreError);
+	}
+}
+
+const isExcluded = (relativePath, isDirectory) =>
+	excludes !== null &&
+	relativePath !== "" &&
+	excludes.ignores(isDirectory ? `${relativePath}/` : relativePath);
 
 function destroyAll() {
 	for (const { finder } of roots) {
@@ -52,9 +76,17 @@ function destroyAll() {
 	roots = [];
 }
 
-function configure({ roots: wanted, followSymlinks = false, dataDir, owners = [] }) {
+function configure({
+	roots: wanted,
+	followSymlinks = false,
+	ignoreFile = "",
+	dataDir,
+	owners = [],
+}) {
 	if (loadError) throw new Error(loadError);
 	if (owners.length) ownerPids = owners;
+	loadIgnoreFile(ignoreFile);
+	shown = { key: null, items: [] };
 
 	const key = JSON.stringify({ wanted, followSymlinks, dataDir });
 	if (key === configKey) return status();
@@ -108,6 +140,7 @@ function status() {
 		pid: process.pid,
 		platform: `${process.platform}-${process.arch}`,
 		error: loadError ?? lastError,
+		ignoreError,
 		roots: roots.map(({ root, finder }) => {
 			const progress = finder.getScanProgress();
 			return {
@@ -147,23 +180,45 @@ function toEntry(root, mixed, score) {
 	};
 }
 
+// Stop widening a root's fetch for hidden matches once it reaches this size.
+const MAX_FETCH = 4096;
+
+// What the current query has returned so far. fff orders tied matches
+// differently depending on the fetch size, so without this a later page could
+// repeat some results and skip others.
+let shown = { key: null, items: [] };
+
 function search({ query = "", page = 0, pageSize = 50 }) {
 	requireRoots();
 	const want = pageSize * (page + 1);
 	let items = [];
-	let totalMatched = 0;
 	let totalFiles = 0;
 	let location;
+	let truncated = false;
 
 	for (const { root, finder } of roots) {
-		const r = finder.mixedSearch(query, { pageSize: want });
-		if (!r.ok) throw new Error(r.error);
-		totalMatched += r.value.totalMatched;
-		totalFiles += r.value.totalFiles;
-		location ??= r.value.location;
-		r.value.items.forEach((item, i) =>
-			items.push(toEntry(root, item, r.value.scores[i])),
-		);
+		// Excluded matches leave gaps, so widen the fetch until the page fills
+		// or fff has nothing more to give.
+		for (let fetch = want; ; fetch *= 4) {
+			const r = finder.mixedSearch(query, { pageSize: fetch });
+			if (!r.ok) throw new Error(r.error);
+			const kept = [];
+			r.value.items.forEach((item, i) => {
+				const entry = toEntry(root, item, r.value.scores[i]);
+				if (!isExcluded(entry.relativePath, entry.kind === "directory"))
+					kept.push(entry);
+			});
+			const exhausted = r.value.totalMatched <= fetch;
+			if (kept.length < want && !exhausted && fetch < MAX_FETCH) continue;
+
+			totalFiles += r.value.totalFiles;
+			location ??= r.value.location;
+			// A root that hit MAX_FETCH without filling the page cannot fill the
+			// next one either.
+			truncated ||= !exhausted && kept.length >= want;
+			items.push(...kept);
+			break;
+		}
 	}
 
 	// Single root: keep fff's ordering. Several roots: interleave by score and
@@ -174,12 +229,19 @@ function search({ query = "", page = 0, pageSize = 50 }) {
 			.sort((a, b) => b.score - a.score)
 			.filter((item) => !seen.has(item.path) && seen.add(item.path));
 	}
+	const key = JSON.stringify([query, pageSize]);
+	if (page > 0 && shown.key === key) {
+		const previous = shown.items.slice(0, page * pageSize);
+		const paths = new Set(previous.map((item) => item.path));
+		items = [...previous, ...items.filter((item) => !paths.has(item.path))];
+	}
+	const hasMore = truncated || items.length > want;
+	shown = { key, items: items.slice(0, want) };
 	items = items.slice(page * pageSize, want);
 
 	return {
 		items,
-		hasMore: totalMatched > want,
-		totalMatched,
+		hasMore,
 		totalFiles,
 		location,
 		scanning: isScanning(),
@@ -204,6 +266,7 @@ function grep({
 	let offset = cursor?.offset ?? null;
 	let regexError;
 	let filesSearched = 0;
+	const deadline = performance.now() + timeBudgetMs;
 
 	while (rootIndex < roots.length && items.length < pageSize) {
 		const { root, finder } = roots[rootIndex];
@@ -221,7 +284,12 @@ function grep({
 		regexError ??= r.value.regexFallbackError;
 		filesSearched += r.value.totalFilesSearched;
 
+		let hidden = false;
 		for (const m of r.value.items) {
+			if (isExcluded(m.relativePath, false)) {
+				hidden = true;
+				continue;
+			}
 			items.push({
 				path: join(root, m.relativePath),
 				relativePath: m.relativePath,
@@ -238,8 +306,10 @@ function grep({
 		}
 
 		if (r.value.nextCursor) {
-			// Page full or time budget spent: resume from here next time.
 			offset = r.value.nextCursor._offset;
+			// The ignore file left gaps in this page: keep filling it.
+			if (hidden && performance.now() < deadline) continue;
+			// Page full or time budget spent: resume from here next time.
 			break;
 		}
 		rootIndex += 1;
