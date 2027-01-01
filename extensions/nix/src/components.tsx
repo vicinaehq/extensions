@@ -179,12 +179,6 @@ export function PackageListItem({ pkg }: { pkg: NixPackage }) {
     };
   }, []);
 
-  const openHomepage = () => {
-    if (pkg.package_homepage.length > 0) {
-      exec(`xdg-open "${pkg.package_homepage[0]}"`);
-    }
-  };
-
   // Extract source URL from package position
   const package_position = pkg.package_position;
   const parts = package_position?.split(":") ?? [];
@@ -216,12 +210,14 @@ export function PackageListItem({ pkg }: { pkg: NixPackage }) {
       }
       actions={
         <ActionPanel>
-          <Action
-            title="Open Homepage"
-            icon={Icon.Globe}
-            onAction={openHomepage}
-            shortcut={Keyboard.Shortcut.Common.Open}
-          />
+          {pkg.package_homepage.length > 0 && (
+            <Action.OpenInBrowser
+              title="Open Homepage"
+              icon={Icon.Globe}
+              url={pkg.package_homepage[0]}
+              shortcut={Keyboard.Shortcut.Common.Open}
+            />
+          )}
           {sourceUrl && (
             <Action.OpenInBrowser
               title="View Source Code"
