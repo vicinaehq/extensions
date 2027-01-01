@@ -20,6 +20,20 @@ export function usePagedSearch<T, C>(
 	const fetchRef = useRef(fetchPage);
 	fetchRef.current = fetchPage;
 
+	// A page can be empty with more to come, when the ignore file hid all of it.
+	// The list only asks for more once it shows something, so skip ahead here.
+	const fetchNonEmpty = useCallback(async (cursor: C | null, current: number) => {
+		let page = await fetchRef.current(cursor);
+		while (
+			!page.items.length &&
+			page.next !== null &&
+			!page.scanning &&
+			current === generation.current
+		)
+			page = await fetchRef.current(page.next);
+		return page;
+	}, []);
+
 	useEffect(() => {
 		const current = ++generation.current;
 		let timer: NodeJS.Timeout | undefined;
@@ -27,7 +41,7 @@ export function usePagedSearch<T, C>(
 		const run = async () => {
 			setIsLoading(true);
 			try {
-				const page = await fetchRef.current(null);
+				const page = await fetchNonEmpty(null, current);
 				if (current !== generation.current) return;
 				setItems(page.items);
 				setNext(page.next);
@@ -47,14 +61,14 @@ export function usePagedSearch<T, C>(
 
 		run();
 		return () => clearTimeout(timer);
-	}, [key]);
+	}, [key, fetchNonEmpty]);
 
 	const loadMore = useCallback(async () => {
 		if (next === null) return;
 		const current = generation.current;
 		setIsLoading(true);
 		try {
-			const page = await fetchRef.current(next);
+			const page = await fetchNonEmpty(next, current);
 			if (current !== generation.current) return;
 			setItems((prev) => [...prev, ...page.items]);
 			setNext(page.next);
@@ -64,7 +78,7 @@ export function usePagedSearch<T, C>(
 		} finally {
 			if (current === generation.current) setIsLoading(false);
 		}
-	}, [next]);
+	}, [next, fetchNonEmpty]);
 
 	return { items, isLoading, error, hasMore: next !== null, loadMore };
 }

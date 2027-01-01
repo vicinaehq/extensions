@@ -27,7 +27,6 @@ export type FileEntry = {
 export type SearchResponse = {
 	items: FileEntry[];
 	hasMore: boolean;
-	totalMatched: number;
 	totalFiles: number;
 	location?:
 		| { type: "line"; line: number }
@@ -81,6 +80,7 @@ export type DaemonStatus = {
 	pid: number;
 	platform: string;
 	error: string | null;
+	ignoreError: string | null;
 	roots: RootStatus[];
 };
 
@@ -201,6 +201,7 @@ export function ensureDaemon(): Promise<void> {
 		await request<DaemonStatus>("configure", {
 			roots: prefs.roots,
 			followSymlinks: prefs.followSymlinks,
+			ignoreFile: prefs.ignoreFile,
 			dataDir: environment.supportPath,
 			// Commands run in worker threads, so pid is the Vicinae extension
 			// manager and ppid the Vicinae server. The daemon exits when either

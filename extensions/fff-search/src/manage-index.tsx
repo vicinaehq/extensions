@@ -158,6 +158,14 @@ export default function ManageIndex() {
 							actions={actions}
 						/>
 					) : null}
+					{status.ignoreError ? (
+						<List.Item
+							title="Ignore file could not be read"
+							subtitle={status.ignoreError}
+							icon={Icon.Warning}
+							actions={actions}
+						/>
+					) : null}
 				</List.Section>
 			) : null}
 		</List>
