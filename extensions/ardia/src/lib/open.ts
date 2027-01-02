@@ -334,14 +334,15 @@ export async function openNewTab(): Promise<boolean> {
 
 /**
  * Run a built-in Ardia menu command (newTab / newWindow / newIncognitoWindow) and raise Ardia.
- * Raises an existing Ardia window first so a newly created window appears in front.
+ * Raises an existing Ardia window first so a newly created window appears in front, then
+ * focuses Ardia again and returns the post-command focus result.
  */
 export async function runMenuCommand(
   command: "newTab" | "newWindow" | "newIncognitoWindow",
 ): Promise<boolean> {
-  let raised = await focusArdia();
+  await focusArdia();
   await call("run", { command });
-  if (!raised) raised = await focusArdiaWindow();
+  const raised = await focusArdiaWindow();
   debugLog("runMenuCommand", "result", { command, raised });
   return raised;
 }
