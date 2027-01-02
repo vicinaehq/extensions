@@ -1,0 +1,21 @@
+Ardia for Vicinae
+=================
+
+This project is a port of the Ardia extension for Raycast:
+
+  Repository: https://github.com/raycast/extensions/tree/main/extensions/ardia
+  Author:     nikow
+  Contributors: dargan_crowley-long, hinzed1127
+  Licence:    MIT
+
+The command layout, bridge design and pure helper logic (sidebar tab
+location, cleanup planning, recently-closed aggregation, Air Traffic
+rule/fallback payloads, URL/host helpers) are adapted from that extension.
+AI tools and tab-mention features are not included in this Linux v1 port.
+
+The extension icon is original artwork for this port: a monochrome outline
+illustration (sun and hills/waves on a rounded square) kept as SVG sources and
+512x512 PNG exports in `assets/`.
+
+Both the original work and this port are distributed under the MIT License.
+See LICENSE for the full licence text.
