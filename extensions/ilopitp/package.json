@@ -1,0 +1,58 @@
+{
+    "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+    "name": "ilopitp",
+    "title": "ilo pi toki pona",
+    "description": "a collection of tools related to toki pona — kulupu ilo pi toki pona",
+    "categories": [],
+    "license": "MIT",
+    "author": "undrscre",
+    "contributors": [],
+    "pastContributors": [],
+    "icon": "extension_icon.png",
+    "commands": [
+        {
+            "name": "dictionary",
+            "title": "nimi",
+            "icon": "nimi.png",
+            "description": "search through the toki pona dictionary",
+            "mode": "view",
+            "arguments": [
+                {
+                    "name": "word",
+                    "placeholder": "word",
+                    "type": "text",
+                    "required": false
+                }
+            ]   
+        },
+        {
+            "name": "sitelen",
+            "title": "ante sitelen",
+            "icon": "ucsur.png",
+            "description": "convert between sitelen Lasina and sitelen pona (UCSUR)",
+            "mode": "no-view",
+            "arguments": [
+                {
+                    "name": "sentence",
+                    "placeholder": "sentence",
+                    "type": "text",
+                    "required": true
+                }
+            ]   
+        }
+    ],
+    "preferences": [],
+    "scripts": {
+        "build": "vici build",
+        "dev": "vici develop",
+        "format": "biome format --write src",
+        "lint": "vici lint"
+    },
+    "dependencies": {
+        "@vicinae/api": "^0.29.2"
+    },
+    "devDependencies": {
+        "typescript": "^5.9.2",
+        "@biomejs/biome": "2.3.2"
+    }
+}
