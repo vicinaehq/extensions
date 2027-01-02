@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>Ardia for Vicinae</title>
+  <rect x="56" y="56" width="400" height="400" rx="104" stroke="#F5F5F5" stroke-width="24"/>
+  <circle cx="304" cy="180" r="52" stroke="#F5F5F5" stroke-width="24"/>
+  <path d="M118 356C146 292 176 256 210 256C244 256 262 294 286 326C306 352 336 342 352 306C368 270 386 250 404 248" stroke="#F5F5F5" stroke-width="24"/>
+</svg>
